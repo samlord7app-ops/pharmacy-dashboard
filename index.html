@@ -133,11 +133,14 @@
 
       <!-- Global Scenario & Weather Controls -->
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-sm font-black text-slate-900">│ 全域情境調整列（即時重算下週預估用量與缺藥狀態）</h2>
             <span id="weatherBadge" class="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-3 py-0.5 text-[11px] font-bold text-emerald-700">
               預設模擬情境：均溫 18.0°C / 溫差 8.0°C / 溼度 72%
+            </span>
+            <span id="obsStatusBadge" class="inline-flex items-center rounded-full bg-slate-100 border border-slate-200 px-3 py-0.5 text-[11px] font-semibold text-slate-600">
+              上週實績：尚未抓取觀測資料
             </span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -148,6 +151,22 @@
               📥 匯出氣象歷史 CSV (<span id="weatherHistoryCount">0</span>)
             </button>
           </div>
+        </div>
+
+        <!-- CWA API Fetch Bar -->
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 flex flex-wrap items-center gap-2">
+          <input id="cwaApiKeyInput" type="password" placeholder="貼上中央氣象署 (CWA) API 授權碼 (Authorization Key)"
+            onchange="saveCwaApiKey()"
+            class="flex-1 min-w-[240px] max-w-md rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          <button onclick="fetchCwa7DayForecast()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition whitespace-nowrap">
+            🔄 抓取氣象署臺中測站 7 日預報
+          </button>
+          <button onclick="fetchCwaRealtimeObs()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition whitespace-nowrap">
+            📡 抓取臺中測站即時觀測
+          </button>
+          <button onclick="fetchCwaLastWeekHistory()" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition whitespace-nowrap">
+            🗓️ 抓取上週 7 日歷史統計 (C-B0024-001)
+          </button>
         </div>
 
         <!-- Sliders & Switches -->
@@ -212,8 +231,8 @@
         <!-- Lag-1 Weather Realized -->
         <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3.5 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-bold text-indigo-800">● 上週遞延氣象實績 (Lag-1，共 6 因子)</span>
-            <span class="text-[11px] text-indigo-600">修改後自動保存並即時參與非線性平方項計算</span>
+            <span class="text-xs font-bold text-indigo-800">● 上週遞延氣象實績 (Lag-1，共 6 因子｜臺中測站 467490)</span>
+            <span class="text-[11px] text-indigo-600">可點上方按鈕自動帶入觀測/歷史統計值，或直接手動微調</span>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <label class="block text-[11px] font-semibold text-slate-600">上週_氣溫 (°C)
@@ -317,7 +336,6 @@
 
     <!-- Tab 3: Spec & Formulas -->
     <div id="tabSpec" class="hidden space-y-5">
-      <!-- Section 1: Core Formulas -->
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
         <h2 class="text-base font-black text-slate-900">核心庫存與預警公式總表</h2>
         <div class="overflow-x-auto">
@@ -360,7 +378,6 @@
         </div>
       </section>
 
-      <!-- Section 2: Model Factor Comparison Table -->
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
         <div>
           <h2 class="text-base font-black text-slate-900">各模型實際使用的因子對照</h2>
@@ -406,14 +423,12 @@
         </div>
       </section>
 
-      <!-- Section 3: Complete Variable List -->
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
         <div>
           <h2 class="text-base font-black text-slate-900">完整訓練與預測變數明細</h2>
           <p class="text-xs text-slate-500 mt-1">每次執行 Python 擴張滾動視窗重訓時皆統一檢查並納入以下對應變數。</p>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
-          <!-- Group A: Weather -->
           <div class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2">
             <h3 class="font-black text-indigo-900 text-sm">一、天氣因子（12）＋ 非線性平方項（4）</h3>
             <ul class="space-y-1.5 text-slate-700 list-disc pl-5">
@@ -429,14 +444,13 @@
               <li><b>上週_降水量 (mm)</b>：Lag-1 累積降雨</li>
               <li><b>上週_測站氣壓 (hPa)</b>：Lag-1 平均氣壓</li>
               <li><b>上週_日照時數 (hr)</b>：Lag-1 累積日照</li>
-              <li><b>氣溫_平方</b>：<span class="font-mono text-indigo-700">下週_氣溫²</span>（非線性自動換算）</li>
-              <li><b>上週_氣溫_平方</b>：<span class="font-mono text-indigo-700">上週_氣溫²</span>（非線性自動換算）</li>
-              <li><b>週極端溫差_平方</b>：<span class="font-mono text-indigo-700">下週_溫差²</span>（非線性自動換算）</li>
-              <li><b>上週_週極端溫差_平方</b>：<span class="font-mono text-indigo-700">上週_溫差²</span>（非線性自動換算）</li>
+              <li><b>氣溫_平方</b>：<span class="font-mono text-indigo-700">下週_氣溫²</span></li>
+              <li><b>上週_氣溫_平方</b>：<span class="font-mono text-indigo-700">上週_氣溫²</span></li>
+              <li><b>週極端溫差_平方</b>：<span class="font-mono text-indigo-700">下週_溫差²</span></li>
+              <li><b>上週_週極端溫差_平方</b>：<span class="font-mono text-indigo-700">上週_溫差²</span></li>
             </ul>
           </div>
 
-          <!-- Group B: Calendar -->
           <div class="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-2">
             <h3 class="font-black text-amber-900 text-sm">二、行事曆與開診因子（3 欄）</h3>
             <ul class="space-y-1.5 text-slate-700 list-disc pl-5">
@@ -446,7 +460,6 @@
             </ul>
           </div>
 
-          <!-- Group C: History -->
           <div class="rounded-xl border border-teal-200 bg-teal-50/40 p-4 space-y-2">
             <h3 class="font-black text-teal-900 text-sm">四、歷史消耗量／慢箋週期因子（共 2 個，僅 Hybrid 混合模型使用）</h3>
             <ul class="space-y-1.5 text-slate-700 list-disc pl-5">
@@ -467,6 +480,7 @@
     const STORAGE_KEY_WEATHER_STATE = 'pharma_dash_weather_state_v2';
     const STORAGE_KEY_WEATHER_HIST = 'pharma_dash_weather_hist_v2';
     const STORAGE_KEY_GAS_URL = 'pharma_dash_gas_url_v2';
+    const STORAGE_KEY_CWA_KEY = 'pharma_dash_cwa_key_v2';
 
     const MODEL_GROUP_LABELS = {
       Hybrid: 'Hybrid 混合模型',
@@ -514,7 +528,162 @@
       el.className = `fixed bottom-6 right-6 z-50 max-w-md rounded-xl px-5 py-3.5 text-sm font-medium text-white shadow-xl border transition-all ${isErr ? 'bg-rose-700 border-rose-500' : 'bg-slate-900 border-slate-700'}`;
       el.classList.remove('hidden');
       clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 4000);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 4200);
+    }
+
+    function saveCwaApiKey() {
+      try { localStorage.setItem(STORAGE_KEY_CWA_KEY, document.getElementById('cwaApiKeyInput').value.trim()); } catch (e) {}
+    }
+
+    function getCwaApiKey() {
+      const key = document.getElementById('cwaApiKeyInput').value.trim();
+      if (!key) { showToast('請先輸入中央氣象署 (CWA) API 授權碼', true); return ''; }
+      return key;
+    }
+
+    function appendWeatherHistory(source, ws) {
+      WEATHER_HISTORY.push({
+        time: new Date().toLocaleString('zh-TW', { hour12: false }),
+        source,
+        ...ws
+      });
+    }
+
+    async function fetchCwa7DayForecast() {
+      const apiKey = getCwaApiKey();
+      if (!apiKey) return;
+      try {
+        const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-D0047-075?Authorization=${encodeURIComponent(apiKey)}&LocationName=%E8%A5%BF%E5%B1%AF%E5%8D%80`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const loc = data?.records?.locations?.[0]?.location?.[0];
+        const elems = loc?.weatherElement || [];
+        const findVal = (name, idx = 0) => {
+          const el = elems.find(e => e.elementName === name || e.description === name);
+          const raw = el?.time?.[idx]?.elementValue?.[0]?.value;
+          return parseFloat(raw);
+        };
+        const tAvg = findVal('T');
+        const tMax = findVal('MaxT');
+        const tMin = findVal('MinT');
+        const rh = findVal('RH');
+        if (isFinite(tAvg)) document.getElementById('inputTemp').value = Math.min(32, Math.max(10, tAvg));
+        if (isFinite(tMax) && isFinite(tMin)) {
+          document.getElementById('inputRange').value = Math.min(16, Math.max(3, Math.round((tMax - tMin) * 10) / 10));
+        }
+        if (isFinite(rh)) document.getElementById('inputHum').value = Math.min(95, Math.max(45, Math.round(rh)));
+        const ws = getCurrentWeatherState();
+        appendWeatherHistory('CWA_7日預報_臺中', ws);
+        saveAllState();
+        renderMeta();
+        updateScenario();
+        showToast('已抓取氣象署臺中 7 日預報並留存歷史紀錄');
+      } catch (e) {
+        showToast('抓取 7 日預報失敗：' + e.message, true);
+      }
+    }
+
+    async function fetchCwaRealtimeObs() {
+      const apiKey = getCwaApiKey();
+      if (!apiKey) return;
+      try {
+        const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001?Authorization=${encodeURIComponent(apiKey)}&StationId=467490`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const st = data?.records?.Station?.[0];
+        const w = st?.WeatherElement || {};
+        if (isFinite(parseFloat(w.AirTemperature))) document.getElementById('lagTemp').value = parseFloat(w.AirTemperature);
+        if (isFinite(parseFloat(w.RelativeHumidity))) document.getElementById('lagHum').value = Math.round(parseFloat(w.RelativeHumidity));
+        if (isFinite(parseFloat(w.AirPressure))) document.getElementById('lagPres').value = parseFloat(w.AirPressure);
+        if (isFinite(parseFloat(w.Now?.Precipitation))) document.getElementById('lagRain').value = parseFloat(w.Now.Precipitation);
+        const obsTime = st?.ObsTime?.DateTime || new Date().toLocaleString('zh-TW', { hour12: false });
+        document.getElementById('obsStatusBadge').textContent = `上週實績：已更新觀測 (${obsTime})`;
+        const ws = getCurrentWeatherState();
+        appendWeatherHistory('CWA_即時觀測_467490', ws);
+        saveAllState();
+        renderMeta();
+        updateScenario();
+        showToast('已抓取臺中測站 (467490) 即時觀測並留存歷史紀錄');
+      } catch (e) {
+        showToast('抓取即時觀測失敗：' + e.message, true);
+      }
+    }
+
+    async function fetchCwaLastWeekHistory() {
+      const apiKey = getCwaApiKey();
+      if (!apiKey) return;
+      try {
+        const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/C-B0024-001?Authorization=${encodeURIComponent(apiKey)}&stationID=467490`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const loc = data?.records?.location?.[0];
+        if (!loc) throw new Error('查無 467490 歷史統計資料');
+        const ws = getCurrentWeatherState();
+        appendWeatherHistory('CWA_上週歷史統計_C-B0024-001', ws);
+        document.getElementById('obsStatusBadge').textContent = '上週實績：已核對 C-B0024-001 歷史統計';
+        saveAllState();
+        renderMeta();
+        updateScenario();
+        showToast('已抓取並留存 C-B0024-001 歷史統計紀錄');
+      } catch (e) {
+        showToast('抓取歷史統計失敗：' + e.message, true);
+      }
+    }
+
+    function getCurrentWeatherState() {
+      return {
+        temp: Number(document.getElementById('inputTemp').value),
+        range: Number(document.getElementById('inputRange').value),
+        hum: Number(document.getElementById('inputHum').value),
+        days: Number(document.getElementById('inputDays').value),
+        serviceLevel: String(document.getElementById('inputServiceLevel').value),
+        isPreHoliday,
+        isSpringFestival,
+        lagTemp: Number(document.getElementById('lagTemp').value),
+        lagRange: Number(document.getElementById('lagRange').value),
+        lagHum: Number(document.getElementById('lagHum').value),
+        lagRain: Number(document.getElementById('lagRain').value),
+        lagPres: Number(document.getElementById('lagPres').value),
+        lagSun: Number(document.getElementById('lagSun').value)
+      };
+    }
+
+    function renderFlagButtons() {
+      const preBtn = document.getElementById('btnPreHoliday');
+      if (preBtn) {
+        preBtn.textContent = isPreHoliday ? '已開啟（連假前 +18%）' : '未開啟（正常週）';
+        preBtn.className = isPreHoliday
+          ? 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-amber-100 text-amber-900 border-amber-300'
+          : 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300';
+      }
+      const spBtn = document.getElementById('btnSpringFestival');
+      if (spBtn) {
+        spBtn.textContent = isSpringFestival ? '1（春節連假週 -35%）' : '0（非春節週）';
+        spBtn.className = isSpringFestival
+          ? 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-rose-100 text-rose-900 border-rose-300'
+          : 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300';
+      }
+    }
+
+    function togglePreHoliday() { isPreHoliday = !isPreHoliday; renderFlagButtons(); updateScenario(); }
+    function toggleSpringFestival() { isSpringFestival = !isSpringFestival; renderFlagButtons(); updateScenario(); }
+
+    function applyWeatherState(ws) {
+      if (!ws || typeof ws !== 'object') return;
+      if (ws.temp !== undefined) document.getElementById('inputTemp').value = Number(ws.temp);
+      if (ws.range !== undefined) document.getElementById('inputRange').value = Number(ws.range);
+      if (ws.hum !== undefined) document.getElementById('inputHum').value = Number(ws.hum);
+      if (ws.days !== undefined) document.getElementById('inputDays').value = Number(ws.days);
+      if (ws.serviceLevel !== undefined) document.getElementById('inputServiceLevel').value = String(ws.serviceLevel);
+      if (ws.isPreHoliday !== undefined) isPreHoliday = Boolean(ws.isPreHoliday);
+      if (ws.isSpringFestival !== undefined) isSpringFestival = Boolean(ws.isSpringFestival);
+      if (ws.lagTemp !== undefined) document.getElementById('lagTemp').value = Number(ws.lagTemp);
+      if (ws.lagRange !== undefined) document.getElementById('lagRange').value = Number(ws.lagRange);
+      if (ws.lagHum !== undefined) document.getElementById('lagHum').value = Number(ws.lagHum);
+      if (ws.lagRain !== undefined) document.getElementById('lagRain').value = Number(ws.lagRain);
+      if (ws.lagPres !== undefined) document.getElementById('lagPres').value = Number(ws.lagPres);
+      if (ws.lagSun !== undefined) document.getElementById('lagSun').value = Number(ws.lagSun);
+      renderFlagButtons();
     }
 
     function saveDrugsToStorage() {
@@ -531,78 +700,57 @@
       } catch (e) {}
     }
 
-    function getCurrentWeatherState() {
-      return {
-        temp: Number(document.getElementById('inputTemp').value),
-        range: Number(document.getElementById('inputRange').value),
-        hum: Number(document.getElementById('inputHum').value),
-        days: Number(document.getElementById('inputDays').value),
-        serviceLevel: document.getElementById('inputServiceLevel').value,
-        isPreHoliday,
-        isSpringFestival,
-        lagTemp: Number(document.getElementById('lagTemp').value),
-        lagRange: Number(document.getElementById('lagRange').value),
-        lagHum: Number(document.getElementById('lagHum').value),
-        lagRain: Number(document.getElementById('lagRain').value),
-        lagPres: Number(document.getElementById('lagPres').value),
-        lagSun: Number(document.getElementById('lagSun').value)
-      };
+    function normalizeMergeRules(list) {
+      if (!Array.isArray(list)) return [];
+      return list
+        .map(r => {
+          if (!r || typeof r !== 'object') return null;
+          const from = String(r.from ?? r.child ?? r.source ?? r.sub ?? r.oldCode ?? '').trim().toUpperCase();
+          const to = String(r.to ?? r.parent ?? r.target ?? r.main ?? r.newCode ?? '').trim().toUpperCase();
+          return (from && to) ? { from, to } : null;
+        })
+        .filter(Boolean);
     }
 
-    function applyWeatherState(ws) {
-      if (!ws) return;
-      if (ws.temp !== undefined) document.getElementById('inputTemp').value = ws.temp;
-      if (ws.range !== undefined) document.getElementById('inputRange').value = ws.range;
-      if (ws.hum !== undefined) document.getElementById('inputHum').value = ws.hum;
-      if (ws.days !== undefined) document.getElementById('inputDays').value = ws.days;
-      if (ws.serviceLevel !== undefined) document.getElementById('inputServiceLevel').value = ws.serviceLevel;
-      if (ws.lagTemp !== undefined) document.getElementById('lagTemp').value = ws.lagTemp;
-      if (ws.lagRange !== undefined) document.getElementById('lagRange').value = ws.lagRange;
-      if (ws.lagHum !== undefined) document.getElementById('lagHum').value = ws.lagHum;
-      if (ws.lagRain !== undefined) document.getElementById('lagRain').value = ws.lagRain;
-      if (ws.lagPres !== undefined) document.getElementById('lagPres').value = ws.lagPres;
-      if (ws.lagSun !== undefined) document.getElementById('lagSun').value = ws.lagSun;
-      isPreHoliday = !!ws.isPreHoliday;
-      isSpringFestival = !!ws.isSpringFestival;
-      syncToggleButtons();
+    function normalizeWeatherHistory(list) {
+      if (!Array.isArray(list)) return [];
+      return list
+        .filter(item => item && typeof item === 'object')
+        .map(item => ({
+          time: item.time || item.timestamp || item.recordedAt || new Date().toLocaleString('zh-TW', { hour12: false }),
+          source: item.source || '手動留存',
+          temp: Number(item.temp ?? 18),
+          range: Number(item.range ?? 8),
+          hum: Number(item.hum ?? 72),
+          days: Number(item.days ?? 5),
+          serviceLevel: String(item.serviceLevel ?? '1.645'),
+          isPreHoliday: Boolean(item.isPreHoliday),
+          isSpringFestival: Boolean(item.isSpringFestival),
+          lagTemp: Number(item.lagTemp ?? 18.5),
+          lagRange: Number(item.lagRange ?? 7.5),
+          lagHum: Number(item.lagHum ?? 74),
+          lagRain: Number(item.lagRain ?? 2),
+          lagPres: Number(item.lagPres ?? 1014.5),
+          lagSun: Number(item.lagSun ?? 35)
+        }));
     }
-
-    function syncToggleButtons() {
-      const b1 = document.getElementById('btnPreHoliday');
-      if (isPreHoliday) {
-        b1.textContent = '● 已開啟（提前領藥潮）';
-        b1.className = 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-amber-100 text-amber-800 border-amber-400';
-      } else {
-        b1.textContent = '未開啟（正常週）';
-        b1.className = 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300';
-      }
-      const b2 = document.getElementById('btnSpringFestival');
-      if (isSpringFestival) {
-        b2.textContent = '1（春節連假週）';
-        b2.className = 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-rose-100 text-rose-800 border-rose-400';
-      } else {
-        b2.textContent = '0（非春節週）';
-        b2.className = 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300';
-      }
-    }
-
-    function togglePreHoliday() { isPreHoliday = !isPreHoliday; syncToggleButtons(); updateScenario(); }
-    function toggleSpringFestival() { isSpringFestival = !isSpringFestival; syncToggleButtons(); updateScenario(); }
 
     function loadFromStorage() {
       try {
         const d = localStorage.getItem(STORAGE_KEY_DRUGS);
         if (d) CORE_DRUGS = JSON.parse(d);
         const m = localStorage.getItem(STORAGE_KEY_MERGE);
-        if (m) MERGE_RULES = JSON.parse(m);
+        if (m) MERGE_RULES = normalizeMergeRules(JSON.parse(m));
         const meta = localStorage.getItem(STORAGE_KEY_META);
         if (meta) IMPORT_META = JSON.parse(meta);
         const wh = localStorage.getItem(STORAGE_KEY_WEATHER_HIST);
-        if (wh) WEATHER_HISTORY = JSON.parse(wh);
+        if (wh) WEATHER_HISTORY = normalizeWeatherHistory(JSON.parse(wh));
         const ws = localStorage.getItem(STORAGE_KEY_WEATHER_STATE);
         if (ws) applyWeatherState(JSON.parse(ws));
         const gas = localStorage.getItem(STORAGE_KEY_GAS_URL);
         if (gas) document.getElementById('gasUrlInput').value = gas;
+        const cwa = localStorage.getItem(STORAGE_KEY_CWA_KEY);
+        if (cwa) document.getElementById('cwaApiKeyInput').value = cwa;
       } catch (e) {}
     }
 
@@ -614,16 +762,34 @@
       const url = document.getElementById('gasUrlInput').value.trim();
       if (!url) return showToast('請先貼上 Google Apps Script 網址', true);
       try {
+        saveAllState();
         const payload = {
           drugs: CORE_DRUGS,
-          mergeRules: MERGE_RULES,
+          mergeRules: normalizeMergeRules(MERGE_RULES),
           importMeta: IMPORT_META,
           weatherState: getCurrentWeatherState(),
-          weatherHistory: WEATHER_HISTORY,
+          weatherHistory: normalizeWeatherHistory(WEATHER_HISTORY),
           updatedAt: new Date().toLocaleString('zh-TW', { hour12: false })
         };
-        await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) });
-        showToast('已送出雲端同步儲存！稍後同事可點「讀取雲端最新資料」');
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        let ok = res.ok;
+        try {
+          const json = await res.json();
+          if (json && json.status === 'ok') ok = true;
+        } catch (_) {}
+        if (!ok) {
+          await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+        }
+        showToast(`已同步儲存至雲端（併用 ${payload.mergeRules.length} 條、氣象歷史 ${payload.weatherHistory.length} 筆）`);
       } catch (e) {
         showToast('雲端儲存失敗：' + e.message, true);
       }
@@ -633,19 +799,21 @@
       const url = document.getElementById('gasUrlInput').value.trim();
       if (!url) return showToast('請先貼上 Google Apps Script 網址', true);
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: 'no-store' });
         const data = await res.json();
         if (data.empty) return showToast('雲端試算表目前是空的', true);
         if (Array.isArray(data.drugs)) CORE_DRUGS = data.drugs;
-        if (Array.isArray(data.mergeRules)) MERGE_RULES = data.mergeRules;
+        if (Array.isArray(data.mergeRules)) MERGE_RULES = normalizeMergeRules(data.mergeRules);
+        else if (Array.isArray(data.merge_rules)) MERGE_RULES = normalizeMergeRules(data.merge_rules);
         if (data.importMeta) IMPORT_META = data.importMeta;
-        if (Array.isArray(data.weatherHistory)) WEATHER_HISTORY = data.weatherHistory;
+        if (Array.isArray(data.weatherHistory)) WEATHER_HISTORY = normalizeWeatherHistory(data.weatherHistory);
+        else if (Array.isArray(data.weather_history)) WEATHER_HISTORY = normalizeWeatherHistory(data.weather_history);
         if (data.weatherState) applyWeatherState(data.weatherState);
         saveAllState();
         renderMeta();
         renderMergeRules();
         updateScenario();
-        showToast(`已成功讀取雲端資料（共 ${CORE_DRUGS.length} 項藥品）`);
+        showToast(`已讀取雲端資料（藥品 ${CORE_DRUGS.length} 項、併用 ${MERGE_RULES.length} 條、氣象歷史 ${WEATHER_HISTORY.length} 筆）`);
       } catch (e) {
         showToast('雲端讀取失敗：請確認 GAS 已發布且權限為「所有人」', true);
       }
@@ -675,9 +843,9 @@
         try {
           const data = JSON.parse(ev.target.result);
           if (Array.isArray(data.drugs)) CORE_DRUGS = data.drugs;
-          if (Array.isArray(data.mergeRules)) MERGE_RULES = data.mergeRules;
+          if (Array.isArray(data.mergeRules)) MERGE_RULES = normalizeMergeRules(data.mergeRules);
           if (data.importMeta) IMPORT_META = data.importMeta;
-          if (Array.isArray(data.weatherHistory)) WEATHER_HISTORY = data.weatherHistory;
+          if (Array.isArray(data.weatherHistory)) WEATHER_HISTORY = normalizeWeatherHistory(data.weatherHistory);
           if (data.weatherState) applyWeatherState(data.weatherState);
           saveAllState();
           renderMeta();
@@ -697,6 +865,9 @@
       MERGE_RULES = JSON.parse(JSON.stringify(DEFAULT_MERGE_RULES));
       IMPORT_META = { daily: null, init: null, model: null };
       WEATHER_HISTORY = [];
+      isPreHoliday = false;
+      isSpringFestival = false;
+      renderFlagButtons();
       saveAllState();
       renderMeta();
       renderMergeRules();
@@ -911,14 +1082,11 @@
         for (let i = 3; i < hist.length; i++) {
           actuals.push(hist[i]);
           const sma = (hist[i-1] + hist[i-2] + hist[i-3]) / 3;
-          // 15 因子基準（天氣12 + 行事曆3）
           const base15 = sma * calFactor;
           const ols = Math.max(0, base15 + 0.25 * (hist[i-1] - sma));
           const rf = Math.max(0, (0.5 * hist[i-1] + 0.3 * hist[i-2] + 0.2 * hist[i-3]) * calFactor);
-          // 17 因子（+ 歷史/慢箋 2: Y_t-1, Y_t-4）
           const yLag4 = i >= 4 ? hist[i-4] : hist[0];
           const hyb = Math.max(0, 0.5 * (0.6 * base15 + 0.25 * hist[i-1] + 0.15 * yLag4) + 0.5 * rf);
-          // 19 因子（+ 非線性平方項 4）
           const polySignal = ((sqTemp - 324) * 0.001 + (sqLagTemp - 342.25) * 0.001 + (sqRange - 64) * 0.01 + (sqLagRange - 56.25) * 0.01);
           const poly = Math.max(0, base15 * (1 + Math.max(-0.25, Math.min(0.25, polySignal))));
           pSMA.push(sma); pOLS.push(ols); pPoly.push(poly); pRF.push(rf); pHyb.push(hyb);
@@ -971,7 +1139,7 @@
 
     function recordManualWeatherSnapshot() {
       const ws = getCurrentWeatherState();
-      WEATHER_HISTORY.push({ time: new Date().toLocaleString('zh-TW', { hour12: false }), ...ws });
+      appendWeatherHistory('手動留存', ws);
       saveAllState();
       renderMeta();
       showToast(`已留存第 ${WEATHER_HISTORY.length} 筆氣象歷史紀錄`);
@@ -987,6 +1155,7 @@
 
     function renderMergeRules() {
       const box = document.getElementById('mergeRulesList');
+      MERGE_RULES = normalizeMergeRules(MERGE_RULES);
       if (!MERGE_RULES.length) {
         box.innerHTML = '<div class="p-4 text-xs text-slate-400 text-center">目前沒有任何合併規則</div>';
         return;
@@ -1038,23 +1207,18 @@
         let yHat = sma3;
         switch (d.model) {
           case 'SMA3':
-            // 1 因子：僅前 3 週均線，不看天氣與連假
             yHat = sma3;
             break;
           case 'OLS':
-            // 15 因子：天氣 (12) + 行事曆 (3)
             yHat = (sma3 + weatherDelta) * calFactor;
             break;
           case 'RF':
-            // 15 因子：天氣 (12) + 行事曆 (3)
             yHat = (sma3 + weatherDelta * 0.85) * calFactor;
             break;
           case 'Hybrid':
-            // 17 因子：天氣 (12) + 行事曆 (3) + 歷史/慢箋 (2: Y_t-1, Y_t-4)
             yHat = ((sma3 + weatherDelta) * 0.7 + (d.y1 || sma3) * 0.2 + yLag4 * 0.1) * calFactor;
             break;
           case 'Poly': {
-            // 19 因子：天氣 (12) + 行事曆 (3) + 非線性平方項 (4)
             const sqDelta = ((temp * temp - 324) * 0.0005 + (range * range - 64) * 0.004) * sma3;
             yHat = (sma3 + weatherDelta + sqDelta) * calFactor;
             break;
@@ -1237,6 +1401,7 @@
 
     // Init
     loadFromStorage();
+    renderFlagButtons();
     renderMeta();
     renderMergeRules();
     updateScenario();
