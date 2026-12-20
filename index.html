@@ -259,7 +259,7 @@
       </section>
 
       <!-- KPI 摘要卡片 -->
-      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div class="text-xs font-semibold text-slate-500">監控藥品總數</div>
           <div id="kpiTotal" class="text-2xl font-extrabold text-navy mt-1">0 項</div>
@@ -272,57 +272,119 @@
           <div class="text-xs font-semibold text-amber-600">剩餘量低於安全量警示</div>
           <div id="kpiLowRem" class="text-2xl font-extrabold text-amber-600 mt-1">0 項</div>
         </div>
-        <div class="bg-white rounded-2xl border border-teal-200 p-4 shadow-sm">
-          <div class="text-xs font-semibold text-teal-700">建議補貨總缺口</div>
-          <div id="kpiTotalGap" class="text-2xl font-extrabold text-teal-700 mt-1">0</div>
+      </section>
+
+      <!-- 搜尋與匯出工具列 -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <input type="text" id="searchInput" oninput="renderTable()" placeholder="搜尋藥品代碼或名稱..."
+            class="w-56 px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-navy" />
+          <select id="filterGroup" onchange="renderTable()" class="px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white">
+            <option value="ALL">所有最佳預測模型分組</option>
+            <option value="Hybrid">Hybrid 混合模型</option>
+            <option value="SMA3">SMA3 傳統3週均線</option>
+            <option value="RF">RF 隨機森林</option>
+            <option value="Poly">Poly 多項式迴歸</option>
+            <option value="OLS">OLS 複線性迴歸</option>
+          </select>
+          <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 ml-1 cursor-pointer">
+            <input type="checkbox" id="filterAlertOnly" checked onchange="renderTable()" class="accent-rose-600 rounded" />
+            僅顯示警示品項（隱藏庫存安全）
+          </label>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="exportAllCSV()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-navy hover:bg-navy-light text-white transition">
+            📥 匯出全部清單 (CSV)
+          </button>
+          <button onclick="exportShortageCSV()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition">
+            🚨 一鍵匯出缺藥請購清單 (CSV)
+          </button>
         </div>
       </section>
 
-      <!-- 藥品庫存預測表格 -->
-      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div class="flex items-center gap-2 flex-wrap">
-            <input type="text" id="searchInput" oninput="renderTable()" placeholder="搜尋藥品代碼或名稱..."
-              class="w-56 px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-navy" />
-            <select id="filterGroup" onchange="renderTable()" class="px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white">
-              <option value="ALL">所有最佳預測模型分組</option>
-              <option value="Hybrid">Hybrid 混合模型</option>
-              <option value="SMA3">SMA3 傳統3週均線</option>
-              <option value="RF">RF 隨機森林</option>
-              <option value="Poly">Poly 多項式迴歸</option>
-              <option value="OLS">OLS 複線性迴歸</option>
-            </select>
-            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 ml-1 cursor-pointer">
-              <input type="checkbox" id="filterShortageOnly" onchange="renderTable()" class="accent-rose-600 rounded" />
-              僅顯示缺藥預警
-            </label>
+      <!-- 區塊一：缺藥預警（所需 > 基準，依缺口由大到小排序） -->
+      <section class="bg-white rounded-2xl shadow-sm border border-rose-200 overflow-hidden">
+        <div class="px-5 py-3.5 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-600 text-white">缺藥預警</span>
+            <h3 class="text-sm font-extrabold text-rose-900">所需藥量 &gt; 藥品基準量（依缺口由大到小排序）</h3>
           </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <button onclick="exportAllCSV()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-navy hover:bg-navy-light text-white transition">
-              📥 匯出全部清單 (CSV)
-            </button>
-            <button onclick="exportShortageCSV()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition">
-              🚨 一鍵匯出缺藥請購清單 (CSV)
-            </button>
-          </div>
+          <span id="countShortageSec" class="text-xs font-bold text-rose-700">0 項</span>
         </div>
-
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
-              <tr class="bg-slate-100 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
+              <tr class="bg-slate-50 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
                 <th class="py-3 px-3">狀態</th>
                 <th class="py-3 px-3">藥品資訊 / 最佳模型分組 / 變數因子</th>
                 <th class="py-3 px-3 text-right">預估下週用量 (ŷ)</th>
-                <th class="py-3 px-3 text-right">動態安全庫存 (Z×σ)</th>
-                <th class="py-3 px-3 text-right">所需藥量 (ŷ+Z×σ)</th>
+                <th class="py-3 px-3 text-right">安全庫存 / 安全量</th>
+                <th class="py-3 px-3 text-right">所需藥量 (ŷ+安全量)</th>
                 <th class="py-3 px-3 text-right">今日初始值 (庫存)</th>
                 <th class="py-3 px-3 text-right">預估下週剩餘量</th>
                 <th class="py-3 px-3 text-right">藥品基準量</th>
                 <th class="py-3 px-3 text-right">預估缺口 / 餘裕</th>
               </tr>
             </thead>
-            <tbody id="drugTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+            <tbody id="tbodyShortage" class="divide-y divide-rose-100 text-xs"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 區塊二：剩餘量低於安全量警示（尚未超出基準，依餘裕由少到多排序） -->
+      <section class="bg-white rounded-2xl shadow-sm border border-amber-200 overflow-hidden">
+        <div class="px-5 py-3.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-600 text-white">低於安全量</span>
+            <h3 class="text-sm font-extrabold text-amber-900">預估下週剩餘量 &lt; 安全量（依餘裕由少到多排序）</h3>
+          </div>
+          <span id="countLowRemSec" class="text-xs font-bold text-amber-700">0 項</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
+                <th class="py-3 px-3">狀態</th>
+                <th class="py-3 px-3">藥品資訊 / 最佳模型分組 / 變數因子</th>
+                <th class="py-3 px-3 text-right">預估下週用量 (ŷ)</th>
+                <th class="py-3 px-3 text-right">安全庫存 / 安全量</th>
+                <th class="py-3 px-3 text-right">所需藥量 (ŷ+安全量)</th>
+                <th class="py-3 px-3 text-right">今日初始值 (庫存)</th>
+                <th class="py-3 px-3 text-right">預估下週剩餘量</th>
+                <th class="py-3 px-3 text-right">藥品基準量</th>
+                <th class="py-3 px-3 text-right">預估缺口 / 餘裕</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyLowRem" class="divide-y divide-amber-100 text-xs"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 區塊三：庫存安全（僅在取消勾選「僅顯示警示品項」時顯示） -->
+      <section id="sectionSafe" class="hidden bg-white rounded-2xl shadow-sm border border-emerald-200 overflow-hidden">
+        <div class="px-5 py-3.5 bg-emerald-50 border-b border-emerald-200 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white">庫存安全</span>
+            <h3 class="text-sm font-extrabold text-emerald-900">安全庫存充足品項（依餘裕由少到多排序）</h3>
+          </div>
+          <span id="countSafeSec" class="text-xs font-bold text-emerald-700">0 項</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
+                <th class="py-3 px-3">狀態</th>
+                <th class="py-3 px-3">藥品資訊 / 最佳模型分組 / 變數因子</th>
+                <th class="py-3 px-3 text-right">預估下週用量 (ŷ)</th>
+                <th class="py-3 px-3 text-right">安全庫存 / 安全量</th>
+                <th class="py-3 px-3 text-right">所需藥量 (ŷ+安全量)</th>
+                <th class="py-3 px-3 text-right">今日初始值 (庫存)</th>
+                <th class="py-3 px-3 text-right">預估下週剩餘量</th>
+                <th class="py-3 px-3 text-right">藥品基準量</th>
+                <th class="py-3 px-3 text-right">預估缺口 / 餘裕</th>
+              </tr>
+            </thead>
+            <tbody id="tbodySafe" class="divide-y divide-slate-100 text-xs"></tbody>
           </table>
         </div>
       </section>
@@ -330,7 +392,6 @@
 
     <!-- 頁籤二：模型說明與欄位規格 -->
     <div id="tab-guide" class="hidden space-y-6">
-      <!-- 五大最佳預測模型說明表 -->
       <section class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
         <h2 class="text-lg font-extrabold text-navy">五大最佳預測模型分組：變數因子與算法說明</h2>
         <p class="text-xs text-slate-500">依據 88 項滿週期藥品於擴張滾動視窗回測之最小 RMSE 選出最佳模型分組，系統針對各群組顯示對應模型標籤、輸入變數因子與演算法公式。</p>
@@ -380,14 +441,13 @@
         </div>
       </section>
 
-      <!-- 資料匯入與 API 說明 -->
       <section class="bg-white rounded-2xl border border-slate-200 p-6 space-y-3 text-sm text-slate-700">
         <h2 class="text-lg font-extrabold text-navy">資料匯入與氣象 API 設定說明</h2>
         <ul class="list-disc pl-5 space-y-2">
           <li><strong>CWA API Key 設定</strong>：將中央氣象署授權金鑰貼入上方輸入框並點擊抓取，系統會自動透過瀏覽器 <code>localStorage</code> 記住，下次開啟免重輸。發布到公開 GitHub Pages 前請確認程式碼中 <code>DEFAULT_CWA_API_KEY</code> 保持空白。</li>
           <li><strong>藥品基準量 Excel / CSV 匯入</strong>：以標準欄位 <code>藥碼</code>、<code>藥名</code>、<code>安全存量</code>、<code>基準量</code>、<code>三月平均消耗量</code>、<code>上月平均消耗量</code>、<code>庫存量</code> 為準，支援 <code>.xls / .xlsx / .csv</code> 直接上傳。</li>
           <li><strong>每日藥品消耗量 Excel / CSV 匯入</strong>：自動辨識 <code>消耗日期skey</code>、<code>藥品5碼</code>、<code>消耗數量</code> 與 <code>使用劑量單位</code>，已排除含「日期 / skey」欄位避免誤判，並自動將新藥碼納入監控清單。</li>
-          <li><strong>動態安全庫存與補貨公式</strong>：<code>所需藥量 = ŷ + Z × σ</code>，<code>預估缺口 = 所需藥量 − 藥品基準量</code>，<code>預估下週剩餘量 = 今日初始值 − ŷ</code>。</li>
+          <li><strong>排序邏輯</strong>：「缺藥預警」依缺口由大到小（最缺優先）排序；「低於安全量」依預估剩餘量減安全量由小到大（跌破最多優先）排序；「庫存安全」依餘裕由少到多排序。</li>
         </ul>
       </section>
     </div>
@@ -423,7 +483,7 @@
     ];
     let MERGE_RULES = [];
 
-    // 內建代表性示範藥品資料（group 全面改依最佳預測模型分類；匯入 Excel 後將自動擴充新藥碼）
+    // 內建代表性示範藥品資料
     const CORE_DRUGS = [
       { code: 'TAP03', name: 'Tapimycin inj 2.25Gm', unit: 'VIAL', group: 'Hybrid', model: 'Hybrid', modelVars: '上週氣溫, 開診天數, Y(t-1)', baseMean: 3454, sigma: 320, stockBase: 4100, initialStock: 3900, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 55, rangeCoef: 12, humCoef: 4, y1: 3420, y2: 3500, y3: 3390, rampNote: '高敏感抗生素' },
       { code: 'DP380', name: 'Promostan inj 20mcg', unit: 'AMP', group: 'Hybrid', model: 'Hybrid', modelVars: '上週氣溫, 溫差, Y(t-1)', baseMean: 208, sigma: 35, stockBase: 260, initialStock: 230, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -8, rangeCoef: 3.5, humCoef: 0.5, y1: 215, y2: 200, y3: 205, rampNote: '低溫需求上升' },
@@ -567,7 +627,7 @@
     }
 
     // =========================================================================
-    // 3. 中央氣象署 API 串接（7 日預報 / 即時觀測 / 上週 7 日歷史統計）
+    // 3. 中央氣象署 API 串接
     // =========================================================================
     async function fetchNextWeekWeather() {
       const apiKey = getApiKey();
@@ -735,7 +795,7 @@
     }
 
     // =========================================================================
-    // 4. 情境計算與表格渲染
+    // 4. 情境計算與「分區排序」表格渲染
     // =========================================================================
     let computedRows = [];
 
@@ -759,6 +819,7 @@
 
         const yHat = Math.max(0, Math.round((sma3 + weatherDelta) * dayFactor * holidayFactor));
         const safetyStock = d.safetyOverride !== null ? d.safetyOverride : Math.round(Z * d.sigma);
+        const safetySource = d.safetyOverride !== null ? '匯入安全量' : 'Z×σ 動態';
         const requiredTotal = yHat + safetyStock;
         const initialStock = d.initialStock ?? d.stockBase;
         const remainingStock = initialStock - yHat;
@@ -775,6 +836,7 @@
           isLowRemaining,
           yHat,
           safetyStock,
+          safetySource,
           requiredTotal,
           gap,
           isShortage
@@ -783,12 +845,10 @@
 
       const shortageCount = computedRows.filter(r => r.isShortage).length;
       const lowRemCount = computedRows.filter(r => r.isLowRemaining).length;
-      const totalGap = computedRows.filter(r => r.isShortage).reduce((sum, r) => sum + r.gap, 0);
 
       document.getElementById('kpiTotal').textContent = `${computedRows.length} 項`;
       document.getElementById('kpiShortage').textContent = `${shortageCount} 項`;
       document.getElementById('kpiLowRem').textContent = `${lowRemCount} 項`;
-      document.getElementById('kpiTotalGap').textContent = totalGap.toLocaleString();
 
       renderTable();
     }
@@ -803,65 +863,105 @@
       updateScenario();
     }
 
+    function buildRowHtml(r) {
+      const rowBg = r.isShortage ? 'bg-rose-50/40 hover:bg-rose-50' : r.isLowRemaining ? 'bg-amber-50/40 hover:bg-amber-50' : 'hover:bg-slate-50';
+      const statusBadge = r.isShortage
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">缺藥預警</span>`
+        : r.isLowRemaining
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">低於安全量</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">庫存安全</span>`;
+      const modelBadgeClass = MODEL_BADGE_CLASSES[r.model] || 'bg-slate-200 text-slate-700 border-slate-300';
+      const groupLabel = MODEL_GROUP_LABELS[r.model] || r.group;
+      const unitTag = r.unit ? `<span class="ml-1 text-[10px] font-normal text-slate-400">${r.unit}</span>` : '';
+
+      const remDisplay = r.isLowRemaining
+        ? `<div>
+             <span class="text-amber-700 font-bold">${r.remainingStock.toLocaleString()}</span>${unitTag}
+             <div class="text-[10px] text-amber-600 font-semibold mt-0.5">低於安全量 (${r.safetyStock.toLocaleString()})</div>
+           </div>`
+        : `<div>
+             <span class="text-slate-700 font-semibold">${r.remainingStock.toLocaleString()}</span>${unitTag}
+             <div class="text-[10px] text-slate-400 mt-0.5">安全量: ${r.safetyStock.toLocaleString()}</div>
+           </div>`;
+
+      const gapDisplay = r.isShortage
+        ? `<span class="text-rose-600 font-bold">缺口 +${r.gap.toLocaleString()}</span>${unitTag}`
+        : `<span class="text-emerald-700 font-semibold">餘裕 ${Math.abs(r.gap).toLocaleString()}</span>${unitTag}`;
+
+      return `
+        <tr class="${rowBg} transition">
+          <td class="py-3 px-3 whitespace-nowrap">${statusBadge}</td>
+          <td class="py-3 px-3">
+            <div class="font-bold text-navy flex items-center gap-1.5 flex-wrap">
+              <span>${r.code}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${modelBadgeClass}">${groupLabel}</span>
+              ${r.unit ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">${r.unit}</span>` : ''}
+            </div>
+            <div class="text-[11px] text-slate-500 mt-0.5">${r.name}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">變數因子：${r.modelVars}</div>
+          </td>
+          <td class="py-3 px-3 text-right font-mono font-medium text-slate-700">${r.yHat.toLocaleString()}${unitTag}</td>
+          <td class="py-3 px-3 text-right font-mono">
+            <div class="text-teal-700 font-bold">+${r.safetyStock.toLocaleString()}${unitTag}</div>
+            <div class="text-[10px] text-slate-400">${r.safetySource}</div>
+          </td>
+          <td class="py-3 px-3 text-right font-mono font-bold text-navy text-sm">${r.requiredTotal.toLocaleString()}${unitTag}</td>
+          <td class="py-3 px-3 text-right">
+            <input type="number" min="0" step="10" value="${r.initialStock}" onchange="updateDrugInitialStock(${r.idx}, this.value)"
+              class="w-24 text-right font-mono text-xs font-semibold rounded-lg border border-teal-300 bg-teal-50/40 px-2 py-1 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+          </td>
+          <td class="py-3 px-3 text-right font-mono text-sm">${remDisplay}</td>
+          <td class="py-3 px-3 text-right">
+            <input type="number" min="0" step="10" value="${r.stockBase}" onchange="updateDrugStockBase(${r.idx}, this.value)"
+              class="w-24 text-right font-mono text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2 py-1 focus:outline-none focus:ring-2 focus:ring-navy" />
+          </td>
+          <td class="py-3 px-3 text-right font-mono text-sm whitespace-nowrap">${gapDisplay}</td>
+        </tr>
+      `;
+    }
+
     function renderTable() {
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
       const grp = document.getElementById('filterGroup').value;
-      const onlyShort = document.getElementById('filterShortageOnly').checked;
+      const onlyAlerts = document.getElementById('filterAlertOnly').checked;
 
       const filtered = computedRows.filter(r => {
         if (q && !r.code.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q)) return false;
         if (grp !== 'ALL' && r.model !== grp) return false;
-        if (onlyShort && !r.isShortage) return false;
         return true;
       });
 
-      const tbody = document.getElementById('drugTableBody');
-      tbody.innerHTML = filtered.map(r => {
-        const rowBg = r.isShortage ? 'bg-rose-50/40 hover:bg-rose-50' : 'hover:bg-slate-50';
-        const statusBadge = r.isShortage
-          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">缺藥預警</span>`
-          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">庫存安全</span>`;
-        const modelBadgeClass = MODEL_BADGE_CLASSES[r.model] || 'bg-slate-200 text-slate-700 border-slate-300';
-        const groupLabel = MODEL_GROUP_LABELS[r.model] || r.group;
+      // 1. 缺藥預警：依缺口由大到小（最缺優先）排序
+      const shortageList = filtered
+        .filter(r => r.isShortage)
+        .sort((a, b) => b.gap - a.gap);
 
-        const remDisplay = r.isLowRemaining
-          ? `<span class="text-amber-700 font-bold">${r.remainingStock.toLocaleString()}</span>`
-          : `<span class="text-slate-700 font-semibold">${r.remainingStock.toLocaleString()}</span>`;
+      // 2. 低於安全量（排除已列在缺藥預警的品項，避免重複顯示）：依「剩餘量 - 安全量」由小到大（跌破最多優先）排序
+      const lowRemList = filtered
+        .filter(r => !r.isShortage && r.isLowRemaining)
+        .sort((a, b) => (a.remainingStock - a.safetyStock) - (b.remainingStock - b.safetyStock));
 
-        const gapDisplay = r.isShortage
-          ? `<span class="text-rose-600 font-bold">+${r.gap.toLocaleString()}</span>`
-          : `<span class="text-emerald-700 font-semibold">${r.gap.toLocaleString()}</span>`;
+      // 3. 庫存安全：依餘裕由少到多（gap 由大到小，越接近 0 排越前）排序
+      const safeList = filtered
+        .filter(r => !r.isShortage && !r.isLowRemaining)
+        .sort((a, b) => b.gap - a.gap);
 
-        const unitTag = r.unit ? `<span class="ml-1 text-[10px] font-normal text-slate-400">${r.unit}</span>` : '';
+      document.getElementById('countShortageSec').textContent = `${shortageList.length} 項`;
+      document.getElementById('countLowRemSec').textContent = `${lowRemList.length} 項`;
+      document.getElementById('countSafeSec').textContent = `${safeList.length} 項`;
 
-        return `
-          <tr class="${rowBg} transition">
-            <td class="py-3 px-3 whitespace-nowrap">${statusBadge}</td>
-            <td class="py-3 px-3">
-              <div class="font-bold text-navy flex items-center gap-1.5 flex-wrap">
-                <span>${r.code}</span>
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${modelBadgeClass}">${groupLabel}</span>
-                ${r.unit ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">${r.unit}</span>` : ''}
-              </div>
-              <div class="text-[11px] text-slate-500 mt-0.5">${r.name}</div>
-              <div class="text-[10px] text-slate-400 mt-0.5">變數因子：${r.modelVars}</div>
-            </td>
-            <td class="py-3 px-3 text-right font-mono font-medium text-slate-700">${r.yHat.toLocaleString()}${unitTag}</td>
-            <td class="py-3 px-3 text-right font-mono text-teal-700">+${r.safetyStock.toLocaleString()}${unitTag}</td>
-            <td class="py-3 px-3 text-right font-mono font-bold text-navy text-sm">${r.requiredTotal.toLocaleString()}${unitTag}</td>
-            <td class="py-3 px-3 text-right">
-              <input type="number" min="0" step="10" value="${r.initialStock}" onchange="updateDrugInitialStock(${r.idx}, this.value)"
-                class="w-24 text-right font-mono text-xs font-semibold rounded-lg border border-teal-300 bg-teal-50/40 px-2 py-1 focus:outline-none focus:ring-2 focus:ring-teal-600" />
-            </td>
-            <td class="py-3 px-3 text-right font-mono text-sm">${remDisplay}${unitTag}</td>
-            <td class="py-3 px-3 text-right">
-              <input type="number" min="0" step="10" value="${r.stockBase}" onchange="updateDrugStockBase(${r.idx}, this.value)"
-                class="w-24 text-right font-mono text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2 py-1 focus:outline-none focus:ring-2 focus:ring-navy" />
-            </td>
-            <td class="py-3 px-3 text-right font-mono text-sm">${gapDisplay}${unitTag}</td>
-          </tr>
-        `;
-      }).join('');
+      document.getElementById('tbodyShortage').innerHTML = shortageList.length
+        ? shortageList.map(buildRowHtml).join('')
+        : `<tr><td colspan="9" class="py-6 text-center text-xs text-slate-400">目前沒有缺藥預警品項</td></tr>`;
+
+      document.getElementById('tbodyLowRem').innerHTML = lowRemList.length
+        ? lowRemList.map(buildRowHtml).join('')
+        : `<tr><td colspan="9" class="py-6 text-center text-xs text-slate-400">目前沒有僅低於安全量（且未缺藥）的品項</td></tr>`;
+
+      document.getElementById('sectionSafe').classList.toggle('hidden', onlyAlerts);
+      document.getElementById('tbodySafe').innerHTML = safeList.length
+        ? safeList.map(buildRowHtml).join('')
+        : `<tr><td colspan="9" class="py-6 text-center text-xs text-slate-400">目前沒有庫存安全品項</td></tr>`;
     }
 
     // =========================================================================
@@ -1039,7 +1139,6 @@
         const headers = rows[0].map(h => String(h || '').replace(/"/g, '').trim());
         const dateIdx = headers.findIndex(h => h.includes('日期') || h.toLowerCase().includes('skey') || h.toLowerCase().includes('date'));
         const codeIdx = headers.findIndex(h => h.includes('藥品5碼') || h.includes('藥碼') || h.includes('代碼') || h.includes('5碼') || h.toLowerCase() === 'code');
-        // 明確排除含「日期 / skey / date」欄位，避免誤判 20260801 為消耗數量
         const qtyIdx = headers.findIndex(h =>
           !h.includes('日期') &&
           !h.toLowerCase().includes('skey') &&
@@ -1071,7 +1170,6 @@
 
           const unitStr = (unitIdx !== -1 && cols[unitIdx]) ? String(cols[unitIdx]).replace(/"/g, '').trim() : '';
 
-          // 若清單尚無此藥碼，自動新增並預設歸入 SMA3 傳統3週均線
           if (!(targetCode in drugMap)) {
             drugMap[targetCode] = CORE_DRUGS.length;
             CORE_DRUGS.push({
@@ -1125,22 +1223,22 @@
     }
 
     function exportShortageCSV() {
-      const shortageItems = computedRows.filter(r => r.isShortage);
-      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '最佳預測模型', '模型變數因子', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '剩餘量警示', '藥品基準量', '建議補貨缺口', '爬坡期備註'];
-      const rows = shortageItems.map(r => [r.code, `"${r.name}"`, `"${r.unit}"`, MODEL_GROUP_LABELS[r.model] || r.model, `"${r.modelVars}"`, r.yHat, r.safetyStock, r.requiredTotal, r.initialStock, r.remainingStock, r.isLowRemaining ? '剩餘量低於安全量' : '正常', r.stockBase, r.gap, `"${r.rampNote}"`].join(','));
+      const shortageItems = computedRows.filter(r => r.isShortage).sort((a, b) => b.gap - a.gap);
+      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '最佳預測模型', '模型變數因子', '預估下週用量(ŷ)', '安全庫存(安全量)', '所需藥量(ŷ+安全量)', '今日初始值', '預估下週剩餘量', '剩餘量警示', '藥品基準量', '建議補貨缺口', '爬坡期備註'];
+      const rows = shortageItems.map(r => [r.code, `"${r.name}"`, `"${r.unit}"`, MODEL_GROUP_LABELS[r.model] || r.model, `"${r.modelVars}"`, r.yHat, r.safetyStock, r.requiredTotal, r.initialStock, r.remainingStock, r.isLowRemaining ? '剩餘量低於安全量' : '正常', r.stockBase, `缺口 +${r.gap}`, `"${r.rampNote}"`].join(','));
       downloadBlob([header.join(','), ...rows].join('\n'), '缺藥請購清單.csv');
     }
 
     function exportAllCSV() {
       const sortedRows = [...computedRows].sort((a, b) => b.gap - a.gap);
-      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '最佳預測模型', '模型變數因子', '狀態', '剩餘量警示', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '藥品基準量', '預估缺口/餘裕', '爬坡期備註'];
+      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '最佳預測模型', '模型變數因子', '狀態', '剩餘量警示', '預估下週用量(ŷ)', '安全庫存(安全量)', '所需藥量(ŷ+安全量)', '今日初始值', '預估下週剩餘量', '藥品基準量', '預估缺口/餘裕', '爬坡期備註'];
       const rows = sortedRows.map(r => [
         r.code,
         `"${r.name}"`,
         `"${r.unit}"`,
         MODEL_GROUP_LABELS[r.model] || r.model,
         `"${r.modelVars}"`,
-        r.isShortage ? '缺藥預警' : '庫存安全',
+        r.isShortage ? '缺藥預警' : (r.isLowRemaining ? '低於安全量' : '庫存安全'),
         r.isLowRemaining ? '剩餘量低於安全量' : '正常',
         r.yHat,
         r.safetyStock,
@@ -1148,7 +1246,7 @@
         r.initialStock,
         r.remainingStock,
         r.stockBase,
-        r.gap,
+        r.isShortage ? `缺口 +${r.gap}` : `餘裕 ${Math.abs(r.gap)}`,
         `"${r.rampNote}"`
       ].join(','));
       downloadBlob([header.join(','), ...rows].join('\n'), '全部藥品預測清單.csv');
