@@ -6,7 +6,7 @@
   <title>智慧藥品庫存預測與缺藥預警儀表板</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- SheetJS (支援直接上傳 .xlsx Excel 檔) -->
+  <!-- SheetJS (支援直接上傳 .xls / .xlsx Excel 檔) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Google Fonts: Inter & Noto Sans TC -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -97,11 +97,11 @@
 
         <!-- 匯出與匯入工具列 -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-3 border-t border-slate-100">
-          <!-- 匯入初始資料 / 藥品基準量 Excel / CSV -->
+          <!-- 匯入藥品基準量 Excel / CSV -->
           <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div class="text-xs font-bold text-navy">1. 匯入「藥品基準量 / 初始資料」Excel / CSV</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">支援 .xls/.xlsx/.csv：藥品5碼(代碼)、基準量、安全量、庫存量</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">標準欄位：藥碼、藥名、安全存量、基準量、三月平均消耗量、上月平均消耗量、庫存量</div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <button onclick="downloadInitTemplate()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition">
@@ -300,6 +300,7 @@
         <h2 class="text-lg font-extrabold text-navy">資料匯入與氣象 API 設定說明</h2>
         <ul class="list-disc pl-5 space-y-2">
           <li><strong>CWA API Key 設定</strong>：將中央氣象署授權金鑰貼入上方輸入框並點擊抓取，系統會自動透過瀏覽器 <code>localStorage</code> 記住，下次開啟免重輸。發布到公開 GitHub Pages 前請確認程式碼中 <code>DEFAULT_CWA_API_KEY</code> 保持空白。</li>
+          <li><strong>藥品基準量 Excel / CSV 匯入</strong>：以標準欄位 <code>藥碼</code>、<code>藥名</code>、<code>安全存量</code>、<code>基準量</code>、<code>三月平均消耗量</code>、<code>上月平均消耗量</code>、<code>庫存量</code> 為準，支援 <code>.xls / .xlsx / .csv</code> 直接上傳。</li>
           <li><strong>每日藥品消耗量 Excel / CSV 匯入</strong>：可直接上傳醫院原始報表（<code>.xlsx</code> 或 <code>.csv</code>），系統自動辨識 <code>消耗日期skey</code>（如 <code>20260801</code> 或 <code>20,260,801</code>）、<code>藥品5碼</code>、<code>消耗數量</code> 與 <code>使用劑量單位</code>，並自動依週（週一至週日）加總更新近 3 週實績。</li>
           <li><strong>叫藥單位（使用劑量單位）</strong>：匯入後將自動顯示於表格數值後方及藥品標籤上，並同步寫入匯出之缺藥請購清單 CSV 中。</li>
         </ul>
@@ -316,16 +317,16 @@
 
     // 內建代表性示範藥品資料（匯入真實 CSV/Excel 後將自動對齊並更新數值與單位）
     const CORE_DRUGS = [
-      { code: 'TAP03', name: 'Tapimycin inj 2.25Gm', unit: 'VIAL', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 開診天數, Y(t-1)', baseMean: 3454, sigma: 320, stockBase: 4100, initialStock: 3900, safetyOverride: null, tempCoef: 55, rangeCoef: 12, humCoef: 4, y1: 3420, y2: 3500, y3: 3390, rampNote: '高敏感抗生素' },
-      { code: 'DP380', name: 'Promostan inj 20mcg', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 溫差, Y(t-1)', baseMean: 208, sigma: 35, stockBase: 260, initialStock: 230, safetyOverride: null, tempCoef: -8, rangeCoef: 3.5, humCoef: 0.5, y1: 215, y2: 200, y3: 205, rampNote: '低溫需求上升' },
-      { code: 'EPI02', name: 'Epinephrine inj 1mg-VPP', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'RF', modelVars: '上週降水量, 氣壓, Y(t-1)', baseMean: 454, sigma: 62, stockBase: 550, initialStock: 510, safetyOverride: null, tempCoef: -4, rangeCoef: 2, humCoef: -1.5, y1: 460, y2: 445, y3: 450, rampNote: '急救常用' },
-      { code: 'TAZ01', name: 'Tazocin inj 2Gm/250mg', unit: 'VIAL', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 溼度, Y(t-1)', baseMean: 2885, sigma: 290, stockBase: 3300, initialStock: 3150, safetyOverride: null, tempCoef: 42, rangeCoef: 10, humCoef: 3, y1: 2860, y2: 2910, y3: 2840, rampNote: '常備廣效抗生素' },
-      { code: 'NOR02', name: 'Norepinephrine inj 4mg/4mL', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '測站氣壓, 開診天數, Y(t-1)', baseMean: 1196, sigma: 145, stockBase: 1400, initialStock: 1280, safetyOverride: null, tempCoef: -10, rangeCoef: 5, humCoef: 1, y1: 1210, y2: 1180, y3: 1190, rampNote: 'ICU 高周轉' },
-      { code: 'HIR02', name: 'Hiros S.R.M. cap 5/120mg', unit: 'CAP', group: 'Q1 高消耗×高敏感', model: 'Poly', modelVars: '上週極端溫差, 溼度', baseMean: 1878, sigma: 210, stockBase: 2200, initialStock: 2050, safetyOverride: null, tempCoef: -18, rangeCoef: 28, humCoef: 4, y1: 1920, y2: 1850, y3: 1860, rampNote: '過敏性鼻炎敏感' },
-      { code: 'ACE05', name: 'Acetaminophen tab 500mg', unit: 'TAB', group: 'Q2 高消耗×低敏感', model: 'SMA3', modelVars: 'Y(t-1), Y(t-2), Y(t-3)', baseMean: 5200, sigma: 380, stockBase: 6000, initialStock: 5800, safetyOverride: null, tempCoef: -5, rangeCoef: 4, humCoef: 0, y1: 5250, y2: 5180, y3: 5150, rampNote: '連假前提前領藥' },
-      { code: 'AC960', name: 'Cefadroxil cap 500mg', unit: 'CAP', group: 'Q2 高消耗×低敏感', model: 'Hybrid', modelVars: '開診天數, 連假虛擬變數', baseMean: 980, sigma: 110, stockBase: 1200, initialStock: 1100, safetyOverride: null, tempCoef: 6, rangeCoef: 2, humCoef: 1, y1: 990, y2: 960, y3: 985, rampNote: '' },
-      { code: 'ZCO01', name: 'Zcough soft cap 100mg', unit: 'CAP', group: 'Q3 低消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 極端溫差', baseMean: 420, sigma: 65, stockBase: 500, initialStock: 430, safetyOverride: null, tempCoef: -14, rangeCoef: 9, humCoef: 2, y1: 440, y2: 410, y3: 405, rampNote: '寒流鎮咳需求增' },
-      { code: 'AM430', name: 'Mepem inj 0.25Gm', unit: 'VIAL', group: 'Q4 低消耗×低敏感', model: 'OLS', modelVars: '開診天數, 基準均線', baseMean: 185, sigma: 28, stockBase: 250, initialStock: 240, safetyOverride: null, tempCoef: 2, rangeCoef: 1, humCoef: 0.5, y1: 180, y2: 190, y3: 185, rampNote: '' }
+      { code: 'TAP03', name: 'Tapimycin inj 2.25Gm', unit: 'VIAL', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 開診天數, Y(t-1)', baseMean: 3454, sigma: 320, stockBase: 4100, initialStock: 3900, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 55, rangeCoef: 12, humCoef: 4, y1: 3420, y2: 3500, y3: 3390, rampNote: '高敏感抗生素' },
+      { code: 'DP380', name: 'Promostan inj 20mcg', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 溫差, Y(t-1)', baseMean: 208, sigma: 35, stockBase: 260, initialStock: 230, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -8, rangeCoef: 3.5, humCoef: 0.5, y1: 215, y2: 200, y3: 205, rampNote: '低溫需求上升' },
+      { code: 'EPI02', name: 'Epinephrine inj 1mg-VPP', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'RF', modelVars: '上週降水量, 氣壓, Y(t-1)', baseMean: 454, sigma: 62, stockBase: 550, initialStock: 510, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -4, rangeCoef: 2, humCoef: -1.5, y1: 460, y2: 445, y3: 450, rampNote: '急救常用' },
+      { code: 'TAZ01', name: 'Tazocin inj 2Gm/250mg', unit: 'VIAL', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 溼度, Y(t-1)', baseMean: 2885, sigma: 290, stockBase: 3300, initialStock: 3150, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 42, rangeCoef: 10, humCoef: 3, y1: 2860, y2: 2910, y3: 2840, rampNote: '常備廣效抗生素' },
+      { code: 'NOR02', name: 'Norepinephrine inj 4mg/4mL', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '測站氣壓, 開診天數, Y(t-1)', baseMean: 1196, sigma: 145, stockBase: 1400, initialStock: 1280, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -10, rangeCoef: 5, humCoef: 1, y1: 1210, y2: 1180, y3: 1190, rampNote: 'ICU 高周轉' },
+      { code: 'HIR02', name: 'Hiros S.R.M. cap 5/120mg', unit: 'CAP', group: 'Q1 高消耗×高敏感', model: 'Poly', modelVars: '上週極端溫差, 溼度', baseMean: 1878, sigma: 210, stockBase: 2200, initialStock: 2050, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -18, rangeCoef: 28, humCoef: 4, y1: 1920, y2: 1850, y3: 1860, rampNote: '過敏性鼻炎敏感' },
+      { code: 'ACE05', name: 'Acetaminophen tab 500mg', unit: 'TAB', group: 'Q2 高消耗×低敏感', model: 'SMA3', modelVars: 'Y(t-1), Y(t-2), Y(t-3)', baseMean: 5200, sigma: 380, stockBase: 6000, initialStock: 5800, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -5, rangeCoef: 4, humCoef: 0, y1: 5250, y2: 5180, y3: 5150, rampNote: '連假前提前領藥' },
+      { code: 'AC960', name: 'Cefadroxil cap 500mg', unit: 'CAP', group: 'Q2 高消耗×低敏感', model: 'Hybrid', modelVars: '開診天數, 連假虛擬變數', baseMean: 980, sigma: 110, stockBase: 1200, initialStock: 1100, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 6, rangeCoef: 2, humCoef: 1, y1: 990, y2: 960, y3: 985, rampNote: '' },
+      { code: 'ZCO01', name: 'Zcough soft cap 100mg', unit: 'CAP', group: 'Q3 低消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 極端溫差', baseMean: 420, sigma: 65, stockBase: 500, initialStock: 430, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -14, rangeCoef: 9, humCoef: 2, y1: 440, y2: 410, y3: 405, rampNote: '寒流鎮咳需求增' },
+      { code: 'AM430', name: 'Mepem inj 0.25Gm', unit: 'VIAL', group: 'Q4 低消耗×低敏感', model: 'OLS', modelVars: '開診天數, 基準均線', baseMean: 185, sigma: 28, stockBase: 250, initialStock: 240, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 2, rangeCoef: 1, humCoef: 0.5, y1: 180, y2: 190, y3: 185, rampNote: '' }
     ];
 
     // =========================================================================
@@ -681,7 +682,7 @@
     }
 
     // =========================================================================
-    // 5. CSV / Excel 匯入與匯出（已修復 downloadBlob 與缺少的輔助函式）
+    // 5. CSV / Excel 匯入與匯出
     // =========================================================================
     function downloadBlob(content, filename) {
       const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
@@ -696,10 +697,12 @@
     }
 
     function downloadInitTemplate() {
-      const header = '藥品5碼,基準量,安全量,現有庫存,使用劑量單位,上週消耗量,上2週消耗量,上3週消耗量';
-      const rows = CORE_DRUGS.map(d => `${d.code},${d.stockBase},${d.safetyOverride ?? Math.round(1.645 * d.sigma)},${d.initialStock},${d.unit},${d.y1},${d.y2},${d.y3}`);
+      const header = '藥碼,藥名,安全存量,基準量,三月平均消耗量,上月平均消耗量,庫存量';
+      const rows = CORE_DRUGS.map(d =>
+        `${d.code},"${d.name}",${d.safetyOverride ?? Math.round(1.645 * d.sigma)},${d.stockBase},${d.avg3m ?? ''},${d.avg1m ?? ''},${d.initialStock}`
+      );
       downloadBlob([header, ...rows].join('\n'), '藥品基準量_匯入範本.csv');
-      showToast('已下載藥品基準量範本 CSV');
+      showToast('已下載藥品基準量標準範本 CSV');
     }
 
     function downloadDailyTemplate() {
@@ -717,7 +720,6 @@
       if (rawVal === null || rawVal === undefined || rawVal === '') return '';
       let dt = null;
       if (typeof rawVal === 'number' && rawVal > 20000 && rawVal < 80000) {
-        // Excel 日期序列值轉換
         const utcDays = Math.floor(rawVal - 25569);
         dt = new Date(utcDays * 86400 * 1000);
       } else {
@@ -734,7 +736,7 @@
       }
       if (!dt || isNaN(dt.getTime())) return '';
       const day = dt.getDay();
-      const diff = (day === 0 ? -6 : 1 - day); // 對齊週一
+      const diff = (day === 0 ? -6 : 1 - day);
       const mon = new Date(dt);
       mon.setDate(dt.getDate() + diff);
       const y = mon.getFullYear();
@@ -752,20 +754,29 @@
         const workbook = XLSX.read(data, { type: 'array' });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
         const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true });
-        if (!rows.length) return;
+        if (!rows.length) {
+          showToast('檔案內容為空，請確認工作表', 'error');
+          return;
+        }
 
+        // 以「藥碼、藥名、安全存量、基準量、三月平均消耗量、上月平均消耗量、庫存量」為準
         const headers = rows[0].map(h => String(h || '').replace(/"/g, '').trim());
-        const codeIdx = headers.findIndex(h => h.includes('藥品5碼') || h.includes('代碼') || h.includes('5碼') || h.includes('料號') || h.toLowerCase() === 'code');
-        const baseIdx = headers.findIndex(h => h.includes('基準量') || h.includes('基準') || h.includes('常備量'));
-        const safeIdx = headers.findIndex(h => h.includes('安全量') || h.includes('安全庫存') || h.includes('安全'));
-        const stockIdx = headers.findIndex(h => h.includes('現有庫存') || h.includes('目前庫存') || h.includes('庫存量') || h.includes('結存') || h.includes('庫存'));
-        const unitIdx = headers.findIndex(h => h.includes('使用劑量單位') || h.includes('劑量單位') || h.includes('單位'));
-        const y1Idx = headers.findIndex(h => h.includes('上週'));
-        const y2Idx = headers.findIndex(h => h.includes('上2週'));
-        const y3Idx = headers.findIndex(h => h.includes('上3週'));
+        const findCol = (exact, fallbacks = []) => {
+          const exactIdx = headers.findIndex(h => h === exact);
+          if (exactIdx !== -1) return exactIdx;
+          return headers.findIndex(h => fallbacks.some(k => h.includes(k)));
+        };
+
+        const codeIdx  = findCol('藥碼', ['藥品5碼', '代碼', '5碼', '料號']);
+        const nameIdx  = findCol('藥名', ['藥品名稱', '名稱']);
+        const safeIdx  = findCol('安全存量', ['安全量', '安全庫存', '安全']);
+        const baseIdx  = findCol('基準量', ['基準', '常備量']);
+        const avg3Idx  = findCol('三月平均消耗量', ['三月平均']);
+        const avg1Idx  = findCol('上月平均消耗量', ['上月平均']);
+        const stockIdx = findCol('庫存量', ['現有庫存', '目前庫存', '結存', '庫存']);
 
         if (codeIdx === -1) {
-          showToast('找不到「藥品代碼 / 藥品5碼」欄位', 'error');
+          showToast('找不到「藥碼」欄位，請確認是否為標準基準量檔案', 'error');
           return;
         }
 
@@ -779,38 +790,34 @@
           const drug = CORE_DRUGS.find(d => d.code === code);
           if (!drug) continue;
 
-          if (baseIdx !== -1 && cols[baseIdx] !== undefined && cols[baseIdx] !== '') {
-            const val = parseNum(cols[baseIdx]);
-            if (!isNaN(val)) drug.stockBase = Math.round(val);
+          if (nameIdx !== -1 && cols[nameIdx] !== undefined && String(cols[nameIdx]).trim() !== '') {
+            drug.name = String(cols[nameIdx]).replace(/"/g, '').trim();
           }
           if (safeIdx !== -1 && cols[safeIdx] !== undefined && cols[safeIdx] !== '') {
             const val = parseNum(cols[safeIdx]);
             if (!isNaN(val)) drug.safetyOverride = Math.round(val);
           }
+          if (baseIdx !== -1 && cols[baseIdx] !== undefined && cols[baseIdx] !== '') {
+            const val = parseNum(cols[baseIdx]);
+            if (!isNaN(val)) drug.stockBase = Math.round(val);
+          }
+          if (avg3Idx !== -1 && cols[avg3Idx] !== undefined && cols[avg3Idx] !== '') {
+            const val = parseNum(cols[avg3Idx]);
+            if (!isNaN(val)) drug.avg3m = val;
+          }
+          if (avg1Idx !== -1 && cols[avg1Idx] !== undefined && cols[avg1Idx] !== '') {
+            const val = parseNum(cols[avg1Idx]);
+            if (!isNaN(val)) drug.avg1m = val;
+          }
           if (stockIdx !== -1 && cols[stockIdx] !== undefined && cols[stockIdx] !== '') {
             const val = parseNum(cols[stockIdx]);
             if (!isNaN(val)) drug.initialStock = Math.round(val);
           }
-          if (unitIdx !== -1 && cols[unitIdx]) {
-            const unitStr = String(cols[unitIdx]).replace(/"/g, '').trim();
-            if (unitStr) drug.unit = unitStr;
-          }
-          if (y1Idx !== -1 && cols[y1Idx] !== undefined && cols[y1Idx] !== '') {
-            const val = parseNum(cols[y1Idx]);
-            if (!isNaN(val)) drug.y1 = Math.round(val);
-          }
-          if (y2Idx !== -1 && cols[y2Idx] !== undefined && cols[y2Idx] !== '') {
-            const val = parseNum(cols[y2Idx]);
-            if (!isNaN(val)) drug.y2 = Math.round(val);
-          }
-          if (y3Idx !== -1 && cols[y3Idx] !== undefined && cols[y3Idx] !== '') {
-            const val = parseNum(cols[y3Idx]);
-            if (!isNaN(val)) drug.y3 = Math.round(val);
-          }
           count++;
         }
+
         updateScenario();
-        showToast(`已成功匯入並更新 ${count} 項藥品基準量／初始資料`);
+        showToast(`已成功匯入並更新 ${count} 項藥品基準量與庫存資料`);
         e.target.value = '';
       };
       reader.readAsArrayBuffer(file);
