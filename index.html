@@ -357,26 +357,48 @@
 
       <!-- 區塊一：缺藥預警（所需 > 基準，依缺口由大到小排序） -->
       <section class="bg-white rounded-2xl shadow-sm border border-rose-200 overflow-hidden">
-        <div class="px-5 py-3.5 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
-          <div class="flex items-center gap-2">
+        <div class="px-5 py-3.5 bg-rose-50 border-b border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <div class="flex items-center gap-2 flex-wrap">
             <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-600 text-white">缺藥預警</span>
             <h3 class="text-sm font-extrabold text-rose-900">所需藥量 &gt; 藥品基準量（依缺口由大到小排序）</h3>
+            <span class="text-[11px] font-mono text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded">公式：缺口 = 所需藥量 (ŷ + 安全量) − 藥品基準量</span>
           </div>
-          <span id="countShortageSec" class="text-xs font-bold text-rose-700">0 項</span>
+          <span id="countShortageSec" class="text-xs font-bold text-rose-700 shrink-0">0 項</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
-              <tr class="bg-slate-50 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
+              <tr class="bg-slate-50 text-slate-600 text-[11px] font-bold tracking-wider border-b border-slate-200">
                 <th class="py-3 px-3">狀態</th>
                 <th class="py-3 px-3">藥品資訊 / 最佳模型分組 / 變數因子</th>
-                <th class="py-3 px-3 text-right">預估下週用量 (ŷ)</th>
-                <th class="py-3 px-3 text-right">安全庫存 / 安全量</th>
-                <th class="py-3 px-3 text-right">所需藥量 (ŷ+安全量)</th>
-                <th class="py-3 px-3 text-right">今日初始值 (庫存)</th>
-                <th class="py-3 px-3 text-right">預估下週剩餘量</th>
-                <th class="py-3 px-3 text-right">藥品基準量</th>
-                <th class="py-3 px-3 text-right">預估缺口 / 餘裕</th>
+                <th class="py-3 px-3 text-right">
+                  <div>預估下週用量 (ŷ)</div>
+                  <div class="text-[10px] font-normal text-slate-400">依模型與情境計算</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>安全庫存 / 安全量</div>
+                  <div class="text-[10px] font-normal text-slate-400">匯入值 或 Z×σ</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>所需藥量</div>
+                  <div class="text-[10px] font-normal text-slate-400">= ŷ + 安全量</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>今日初始值 (庫存)</div>
+                  <div class="text-[10px] font-normal text-slate-400">可手動微調</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>預估下週剩餘量</div>
+                  <div class="text-[10px] font-normal text-slate-400">= 今日初始值 − ŷ</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>藥品基準量</div>
+                  <div class="text-[10px] font-normal text-slate-400">可手動微調</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>預估缺口 / 餘裕</div>
+                  <div class="text-[10px] font-normal text-slate-400">= 所需藥量 − 基準量</div>
+                </th>
               </tr>
             </thead>
             <tbody id="tbodyShortage" class="divide-y divide-rose-100 text-xs"></tbody>
@@ -386,26 +408,48 @@
 
       <!-- 區塊二：剩餘量低於安全量警示（尚未超出基準，依餘裕由少到多排序） -->
       <section class="bg-white rounded-2xl shadow-sm border border-amber-200 overflow-hidden">
-        <div class="px-5 py-3.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
-          <div class="flex items-center gap-2">
+        <div class="px-5 py-3.5 bg-amber-50 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <div class="flex items-center gap-2 flex-wrap">
             <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-600 text-white">低於安全量</span>
             <h3 class="text-sm font-extrabold text-amber-900">預估下週剩餘量 &lt; 安全量（依餘裕由少到多排序）</h3>
+            <span class="text-[11px] font-mono text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded">判定：今日初始值 − ŷ &lt; 安全量｜排序：基準量餘裕由小到大</span>
           </div>
-          <span id="countLowRemSec" class="text-xs font-bold text-amber-700">0 項</span>
+          <span id="countLowRemSec" class="text-xs font-bold text-amber-700 shrink-0">0 項</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
-              <tr class="bg-slate-50 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
+              <tr class="bg-slate-50 text-slate-600 text-[11px] font-bold tracking-wider border-b border-slate-200">
                 <th class="py-3 px-3">狀態</th>
                 <th class="py-3 px-3">藥品資訊 / 最佳模型分組 / 變數因子</th>
-                <th class="py-3 px-3 text-right">預估下週用量 (ŷ)</th>
-                <th class="py-3 px-3 text-right">安全庫存 / 安全量</th>
-                <th class="py-3 px-3 text-right">所需藥量 (ŷ+安全量)</th>
-                <th class="py-3 px-3 text-right">今日初始值 (庫存)</th>
-                <th class="py-3 px-3 text-right">預估下週剩餘量</th>
-                <th class="py-3 px-3 text-right">藥品基準量</th>
-                <th class="py-3 px-3 text-right">預估缺口 / 餘裕</th>
+                <th class="py-3 px-3 text-right">
+                  <div>預估下週用量 (ŷ)</div>
+                  <div class="text-[10px] font-normal text-slate-400">依模型與情境計算</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>安全庫存 / 安全量</div>
+                  <div class="text-[10px] font-normal text-slate-400">匯入值 或 Z×σ</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>所需藥量</div>
+                  <div class="text-[10px] font-normal text-slate-400">= ŷ + 安全量</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>今日初始值 (庫存)</div>
+                  <div class="text-[10px] font-normal text-slate-400">可手動微調</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>預估下週剩餘量</div>
+                  <div class="text-[10px] font-normal text-slate-400">= 今日初始值 − ŷ</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>藥品基準量</div>
+                  <div class="text-[10px] font-normal text-slate-400">可手動微調</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>預估缺口 / 餘裕</div>
+                  <div class="text-[10px] font-normal text-slate-400">= 所需藥量 − 基準量</div>
+                </th>
               </tr>
             </thead>
             <tbody id="tbodyLowRem" class="divide-y divide-amber-100 text-xs"></tbody>
@@ -425,16 +469,37 @@
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
-              <tr class="bg-slate-50 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
+              <tr class="bg-slate-50 text-slate-600 text-[11px] font-bold tracking-wider border-b border-slate-200">
                 <th class="py-3 px-3">狀態</th>
                 <th class="py-3 px-3">藥品資訊 / 最佳模型分組 / 變數因子</th>
-                <th class="py-3 px-3 text-right">預估下週用量 (ŷ)</th>
-                <th class="py-3 px-3 text-right">安全庫存 / 安全量</th>
-                <th class="py-3 px-3 text-right">所需藥量 (ŷ+安全量)</th>
-                <th class="py-3 px-3 text-right">今日初始值 (庫存)</th>
-                <th class="py-3 px-3 text-right">預估下週剩餘量</th>
-                <th class="py-3 px-3 text-right">藥品基準量</th>
-                <th class="py-3 px-3 text-right">預估缺口 / 餘裕</th>
+                <th class="py-3 px-3 text-right">
+                  <div>預估下週用量 (ŷ)</div>
+                  <div class="text-[10px] font-normal text-slate-400">依模型與情境計算</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>安全庫存 / 安全量</div>
+                  <div class="text-[10px] font-normal text-slate-400">匯入值 或 Z×σ</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>所需藥量</div>
+                  <div class="text-[10px] font-normal text-slate-400">= ŷ + 安全量</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>今日初始值 (庫存)</div>
+                  <div class="text-[10px] font-normal text-slate-400">可手動微調</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>預估下週剩餘量</div>
+                  <div class="text-[10px] font-normal text-slate-400">= 今日初始值 − ŷ</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>藥品基準量</div>
+                  <div class="text-[10px] font-normal text-slate-400">可手動微調</div>
+                </th>
+                <th class="py-3 px-3 text-right">
+                  <div>預估缺口 / 餘裕</div>
+                  <div class="text-[10px] font-normal text-slate-400">= 所需藥量 − 基準量</div>
+                </th>
               </tr>
             </thead>
             <tbody id="tbodySafe" class="divide-y divide-slate-100 text-xs"></tbody>
@@ -445,6 +510,49 @@
 
     <!-- 頁籤二：模型說明與欄位規格 -->
     <div id="tab-guide" class="hidden space-y-6">
+      <!-- 核心庫存與預警公式總表 -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+        <h2 class="text-lg font-extrabold text-navy">核心庫存計算與預警公式總表</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-teal-800 text-white text-[11px] font-bold">
+                <th class="py-2.5 px-3">欄位名稱</th>
+                <th class="py-2.5 px-3">計算公式</th>
+                <th class="py-2.5 px-3">說明與判定標準</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 text-slate-700">
+              <tr class="hover:bg-slate-50">
+                <td class="py-2.5 px-3 font-bold text-navy whitespace-nowrap">預估下週用量 (ŷ)</td>
+                <td class="py-2.5 px-3 font-mono text-[11px] bg-slate-50">(SMA3 + 氣象修正量) × (開診天數 / 5) × 連假係數</td>
+                <td class="py-2.5 px-3">SMA3 為近 3 週均線；連假前一週預設乘上 <code>1.18</code>（提前領藥潮）</td>
+              </tr>
+              <tr class="hover:bg-slate-50">
+                <td class="py-2.5 px-3 font-bold text-navy whitespace-nowrap">安全庫存 / 安全量</td>
+                <td class="py-2.5 px-3 font-mono text-[11px] bg-slate-50">匯入安全存量（優先）或 Z × σ</td>
+                <td class="py-2.5 px-3">Z 為服務水準係數（90%=1.28、95%=1.645、99%=2.326）</td>
+              </tr>
+              <tr class="hover:bg-slate-50">
+                <td class="py-2.5 px-3 font-bold text-navy whitespace-nowrap">所需藥量</td>
+                <td class="py-2.5 px-3 font-mono text-[11px] bg-slate-50">ŷ + 安全庫存 (安全量)</td>
+                <td class="py-2.5 px-3">下週預估消耗量加上安全緩衝之總需求量</td>
+              </tr>
+              <tr class="hover:bg-slate-50">
+                <td class="py-2.5 px-3 font-bold text-navy whitespace-nowrap">預估下週剩餘量</td>
+                <td class="py-2.5 px-3 font-mono text-[11px] bg-slate-50">今日初始值 (庫存) − ŷ</td>
+                <td class="py-2.5 px-3">若 <code>預估下週剩餘量 &lt; 安全量</code>，即觸發<strong>「低於安全量警示」</strong></td>
+              </tr>
+              <tr class="hover:bg-slate-50">
+                <td class="py-2.5 px-3 font-bold text-navy whitespace-nowrap">預估缺口 / 餘裕</td>
+                <td class="py-2.5 px-3 font-mono text-[11px] bg-slate-50">所需藥量 − 藥品基準量</td>
+                <td class="py-2.5 px-3">大於 0 顯示<strong>「缺口 +X」</strong>（觸發<strong>缺藥預警</strong>）；小於等於 0 顯示<strong>「餘裕 X」</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
         <h2 class="text-lg font-extrabold text-navy">五大最佳預測模型分組：變數因子與算法說明</h2>
         <p class="text-xs text-slate-500">依據 88 項滿週期藥品於擴張滾動視窗回測之最小 RMSE 選出最佳模型分組，系統針對各群組顯示對應模型標籤、輸入變數因子與演算法公式。</p>
@@ -507,7 +615,7 @@
 
   <script>
     // =========================================================================
-    // 1. 全域設定、模型標籤與預設資料（補齊先前遺失的宣告）
+    // 1. 全域設定、模型標籤與預設資料
     // =========================================================================
     const DEFAULT_CWA_API_KEY = '';
     const STORAGE_KEY_DRUGS = 'pharmacy_dashboard_drugs_v1';
@@ -723,6 +831,7 @@
       renderMergeRules();
       updateScenario();
     });
+
     function saveGasUrl() {
       const url = (document.getElementById('gasUrlInput')?.value || '').trim();
       if (url) {
@@ -756,7 +865,6 @@
       };
       try {
         showToast('正在儲存資料到 Google 試算表雲端...', 'warn');
-        // 使用 text/plain 避免 Google Apps Script 觸發 CORS Preflight
         await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -1232,7 +1340,7 @@
 
       const lowRemList = filtered
         .filter(r => !r.isShortage && r.isLowRemaining)
-        .sort((a, b) => (a.remainingStock - a.safetyStock) - (b.remainingStock - b.safetyStock));
+        .sort((a, b) => b.gap - a.gap);
 
       const safeList = filtered
         .filter(r => !r.isShortage && !r.isLowRemaining)
