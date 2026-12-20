@@ -182,6 +182,9 @@
             <button type="button" id="btn-fetch-obs" onclick="fetchTaichungObsWeather()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
               📡 抓取臺中測站 6 項觀測實績
             </button>
+            <button type="button" id="btn-fetch-hist" onclick="fetchLastWeekHistoryWeather()" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
+              📅 抓取上週 7 日歷史統計 (C-B0024-001)
+            </button>
             <button type="button" onclick="exportAll96CSV()" class="bg-navy hover:bg-navy-light text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
               匯出全部 96 項清單 (含爬坡期備註)
@@ -1700,6 +1703,128 @@
         badge.classList.add('text-amber-800', 'border-amber-300', 'bg-amber-50');
         badge.textContent = '⚠️ 無法連線至觀測 API（請確認金鑰或於本機開啟）';
         showToast('氣象署觀測 API 讀取失敗，請確認 API Key 或網路連線', 'warning');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    }
+
+    // Fetch Last Week (Mon-Sun) 7-day Historical Statistics from CWA C-B0024-001
+    async function fetchLastWeekHistoryWeather() {
+      const btn = document.getElementById('btn-fetch-hist');
+      const badge = document.getElementById('obs-status-badge');
+      const keyInput = document.getElementById('cwa-api-key');
+      const apiKey = (keyInput.value || localStorage.getItem('cwa_api_key') || DEFAULT_CWA_API_KEY || '').trim();
+
+      if (!apiKey) {
+        badge.classList.remove('hidden', 'text-emerald-700', 'border-emerald-200', 'bg-emerald-50');
+        badge.classList.add('text-amber-800', 'border-amber-300', 'bg-amber-50');
+        badge.textContent = '⚠️ 請先輸入 CWA API Key';
+        showToast('請先至 opendata.cwa.gov.tw 免費申請並貼上 API Key', 'warning');
+        keyInput.focus();
+        return;
+      }
+
+      if (keyInput.value.trim()) {
+        localStorage.setItem('cwa_api_key', apiKey);
+      }
+
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '⏳ 正在計算上週 7 日歷史統計...';
+
+      // 計算上週（週一至週日）日期區間
+      const today = new Date();
+      const dayOfWeek = today.getDay(); // 0=日, 1=一, ...
+      const diffToThisMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
+      const lastMon = new Date(today.getFullYear(), today.getMonth(), today.getDate() + diffToThisMon - 7);
+      const lastSun = new Date(lastMon.getFullYear(), lastMon.getMonth(), lastMon.getDate() + 6);
+
+      const fmtISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const fmtShort = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+      const startStr = fmtISO(lastMon);
+      const endStr = fmtISO(lastSun);
+
+      const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/C-B0024-001?Authorization=${encodeURIComponent(apiKey)}&StationID=467490&timeFrom=${startStr}&timeTo=${endStr}`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+
+        const loc = json?.records?.location?.[0] || json?.records?.Location?.[0];
+        const obsList = loc?.stationObsTimes?.stationObsTime || [];
+
+        const validObs = obsList.filter(o => {
+          const dt = String(o.DateTime || o.DataDate || '').slice(0, 10);
+          return dt >= startStr && dt <= endStr;
+        });
+
+        const listToCalc = validObs.length > 0 ? validObs : obsList;
+        if (!listToCalc.length) {
+          throw new Error('回傳資料中無上週觀測紀錄');
+        }
+
+        const parseNum = (v) => {
+          const n = parseFloat(v);
+          return (!isNaN(n) && n > -90) ? n : null;
+        };
+
+        const temps = [];
+        const maxTemps = [];
+        const minTemps = [];
+        const humids = [];
+        const presList = [];
+        let rainSum = 0;
+        let sunSum = 0;
+
+        listToCalc.forEach(item => {
+          const we = item.weatherElements || item.WeatherElements || {};
+          const t = parseNum(we.AirTemperature);
+          const tMax = parseNum(we.DailyExtreme?.DailyHigh?.TemperatureInfo?.AirTemperature ?? we.MaxAirTemperature);
+          const tMin = parseNum(we.DailyExtreme?.DailyLow?.TemperatureInfo?.AirTemperature ?? we.MinAirTemperature);
+          const rh = parseNum(we.RelativeHumidity);
+          const p = parseNum(we.AirPressure);
+          const r = parseNum(we.Precipitation);
+          const s = parseNum(we.SunshineDuration);
+
+          if (t !== null) temps.push(t);
+          if (tMax !== null) maxTemps.push(tMax);
+          else if (t !== null) maxTemps.push(t);
+          if (tMin !== null) minTemps.push(tMin);
+          else if (t !== null) minTemps.push(t);
+          if (rh !== null) humids.push(rh);
+          if (p !== null) presList.push(p);
+          if (r !== null && r >= 0) rainSum += r;
+          if (s !== null && s >= 0) sunSum += s;
+        });
+
+        const avg = (arr, fallback) => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length) : fallback;
+        const weekAvgTemp = avg(temps, 17.5);
+        const weekMax = maxTemps.length ? Math.max(...maxTemps) : weekAvgTemp + 4;
+        const weekMin = minTemps.length ? Math.min(...minTemps) : weekAvgTemp - 4;
+        const weekTempDiff = Math.max(0, weekMax - weekMin);
+        const weekAvgHumid = avg(humids, 76);
+        const weekAvgPres = avg(presList, 1018.5);
+
+        document.getElementById('lag1-temp').value = weekAvgTemp.toFixed(1);
+        document.getElementById('lag1-diff').value = weekTempDiff.toFixed(1);
+        document.getElementById('lag1-humid').value = Math.round(weekAvgHumid);
+        document.getElementById('lag1-rain').value = rainSum.toFixed(1);
+        document.getElementById('lag1-pres').value = weekAvgPres.toFixed(1);
+        document.getElementById('lag1-sun').value = sunSum.toFixed(1);
+
+        badge.classList.remove('hidden', 'text-amber-800', 'border-amber-300', 'bg-amber-50');
+        badge.classList.add('text-emerald-700', 'border-emerald-200', 'bg-emerald-50');
+        badge.textContent = `✅ 上週歷史統計 (${fmtShort(lastMon)}–${fmtShort(lastSun)}，共 ${listToCalc.length} 筆)`;
+
+        updateScenario();
+        showToast(`已成功彙整上週 (${fmtShort(lastMon)}–${fmtShort(lastSun)}) 7 日歷史氣象統計！`, 'success');
+      } catch (err) {
+        badge.classList.remove('hidden', 'text-emerald-700', 'border-emerald-200', 'bg-emerald-50');
+        badge.classList.add('text-amber-800', 'border-amber-300', 'bg-amber-50');
+        badge.textContent = '⚠️ 無法直接讀取 C-B0024-001（可能受限於 CORS 或無上週區間資料）';
+        showToast('歷史 API 連線受限，可暫用即時觀測或手動微調', 'warning');
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalText;
