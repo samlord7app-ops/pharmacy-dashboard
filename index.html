@@ -114,4 +114,804 @@
             </div>
           </div>
 
-          <!-- 匯入每日消耗
+          <!-- 匯入每日消耗量 Excel / CSV -->
+          <div class="bg-teal-50/60 rounded-xl p-3.5 border border-teal-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold text-teal-900">2. 匯入「每日藥品消耗量」Excel / CSV（自動按週彙整）</div>
+              <div class="text-[11px] text-teal-700 mt-0.5">支援：消耗日期skey、藥品5碼、消耗數量、使用劑量單位</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="downloadDailyTemplate()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-teal-300 text-teal-800 hover:bg-teal-50 transition">
+                下載範本
+              </button>
+              <label class="px-3 py-1.5 rounded-lg text-xs font-bold bg-navy text-white hover:bg-navy-light cursor-pointer transition">
+                匯入 Excel / CSV
+                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleImportDailyFile(event)" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 氣象與營運滑桿 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 pt-2">
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="text-slate-600">下週氣溫</span>
+              <span id="valTemp" class="px-1.5 py-0.5 rounded bg-slate-100 text-navy font-mono">18.0 °C</span>
+            </div>
+            <input type="range" id="sliderTemp" min="10" max="32" step="0.5" value="18" oninput="updateScenario()" class="w-full accent-navy" />
+            <div class="flex justify-between text-[10px] text-slate-400"><span>10°C</span><span>32°C</span></div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="text-slate-600">週極端溫差</span>
+              <span id="valRange" class="px-1.5 py-0.5 rounded bg-slate-100 text-navy font-mono">8.0 °C</span>
+            </div>
+            <input type="range" id="sliderRange" min="3" max="16" step="0.5" value="8" oninput="updateScenario()" class="w-full accent-navy" />
+            <div class="flex justify-between text-[10px] text-slate-400"><span>3°C</span><span>16°C</span></div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="text-slate-600">相對溼度</span>
+              <span id="valHum" class="px-1.5 py-0.5 rounded bg-slate-100 text-navy font-mono">72 %</span>
+            </div>
+            <input type="range" id="sliderHum" min="45" max="95" step="1" value="72" oninput="updateScenario()" class="w-full accent-navy" />
+            <div class="flex justify-between text-[10px] text-slate-400"><span>45%</span><span>95%</span></div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="text-slate-600">本週開診天數</span>
+              <span id="valDays" class="px-1.5 py-0.5 rounded bg-slate-100 text-navy font-mono">5 天</span>
+            </div>
+            <input type="range" id="sliderDays" min="0" max="5" step="1" value="5" oninput="updateScenario()" class="w-full accent-navy" />
+            <div class="flex justify-between text-[10px] text-slate-400"><span>0天(春節)</span><span>5天(正常)</span></div>
+          </div>
+
+          <div class="flex flex-col justify-between">
+            <span class="text-xs font-semibold text-slate-600">是否為連假前一週</span>
+            <button id="btnPreHoliday" onclick="togglePreHoliday()" class="mt-1 w-full py-2 px-3 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300">
+              未開啟（正常週）
+            </button>
+          </div>
+
+          <div class="flex flex-col justify-between">
+            <span class="text-xs font-semibold text-slate-600">目標服務水準</span>
+            <select id="selectZ" onchange="updateScenario()" class="mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-navy">
+              <option value="1.28">90% 精實庫存 (Z = 1.28)</option>
+              <option value="1.645" selected>95% 建議標準 (Z = 1.645)</option>
+              <option value="2.326">99% 零缺藥標準 (Z = 2.326)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 上週遞延氣象實績面板 (Lag-1, 共 6 個因子) -->
+        <div class="bg-indigo-50/60 border border-indigo-200 rounded-xl p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="text-xs font-bold text-indigo-900 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+              上週遞延氣象實績（Lag-1，共 6 個因子｜臺中測站 467490）
+            </div>
+            <span class="text-[11px] text-indigo-700">可點上方按鈕自動帶入觀測/歷史統計值，或直接手動微調</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <label class="text-[11px] text-slate-700 font-semibold block">
+              上週_氣溫 (°C)
+              <input type="number" id="lagTemp" step="0.1" value="18.5" oninput="updateScenario()" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-indigo-200 bg-white font-mono text-xs font-bold text-navy" />
+            </label>
+            <label class="text-[11px] text-slate-700 font-semibold block">
+              上週_極端溫差 (°C)
+              <input type="number" id="lagRange" step="0.1" value="7.5" oninput="updateScenario()" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-indigo-200 bg-white font-mono text-xs font-bold text-navy" />
+            </label>
+            <label class="text-[11px] text-slate-700 font-semibold block">
+              上週_相對溼度 (%)
+              <input type="number" id="lagHum" step="1" value="74" oninput="updateScenario()" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-indigo-200 bg-white font-mono text-xs font-bold text-navy" />
+            </label>
+            <label class="text-[11px] text-slate-700 font-semibold block">
+              上週_降水量 (mm)
+              <input type="number" id="lagRain" step="0.1" value="2.0" oninput="updateScenario()" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-indigo-200 bg-white font-mono text-xs font-bold text-navy" />
+            </label>
+            <label class="text-[11px] text-slate-700 font-semibold block">
+              上週_測站氣壓 (hPa)
+              <input type="number" id="lagPres" step="0.1" value="1014.5" oninput="updateScenario()" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-indigo-200 bg-white font-mono text-xs font-bold text-navy" />
+            </label>
+            <label class="text-[11px] text-slate-700 font-semibold block">
+              上週_日照時數 (hr)
+              <input type="number" id="lagSun" step="0.1" value="35.0" oninput="updateScenario()" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-indigo-200 bg-white font-mono text-xs font-bold text-navy" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- KPI 摘要卡片 -->
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500">監控藥品總數</div>
+          <div id="kpiTotal" class="text-2xl font-extrabold text-navy mt-1">0 項</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-rose-600">缺藥預警（所需 &gt; 基準）</div>
+          <div id="kpiShortage" class="text-2xl font-extrabold text-rose-600 mt-1">0 項</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-amber-600">剩餘量低於安全量警示</div>
+          <div id="kpiLowRem" class="text-2xl font-extrabold text-amber-600 mt-1">0 項</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-teal-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-teal-700">建議補貨總缺口</div>
+          <div id="kpiTotalGap" class="text-2xl font-extrabold text-teal-700 mt-1">0</div>
+        </div>
+      </section>
+
+      <!-- 藥品庫存預測表格 -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex items-center gap-2 flex-wrap">
+            <input type="text" id="searchInput" oninput="renderTable()" placeholder="搜尋藥品代碼或名稱..."
+              class="w-56 px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-navy" />
+            <select id="filterGroup" onchange="renderTable()" class="px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white">
+              <option value="ALL">所有群組分類</option>
+              <option value="Q1 高消耗×高敏感">Q1 高消耗×高敏感</option>
+              <option value="Q2 高消耗×低敏感">Q2 高消耗×低敏感</option>
+              <option value="Q3 低消耗×高敏感">Q3 低消耗×高敏感</option>
+              <option value="Q4 低消耗×低敏感">Q4 低消耗×低敏感</option>
+            </select>
+            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 ml-1 cursor-pointer">
+              <input type="checkbox" id="filterShortageOnly" onchange="renderTable()" class="accent-rose-600 rounded" />
+              僅顯示缺藥預警
+            </label>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="exportAllCSV()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-navy hover:bg-navy-light text-white transition">
+              📥 匯出全部清單 (CSV)
+            </button>
+            <button onclick="exportShortageCSV()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition">
+              🚨 一鍵匯出缺藥請購清單 (CSV)
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
+                <th class="py-3 px-3">狀態</th>
+                <th class="py-3 px-3">藥品資訊 / 模型 / 叫藥單位</th>
+                <th class="py-3 px-3 text-right">預估下週用量 (ŷ)</th>
+                <th class="py-3 px-3 text-right">動態安全庫存 (Z×σ)</th>
+                <th class="py-3 px-3 text-right">所需藥量 (ŷ+Z×σ)</th>
+                <th class="py-3 px-3 text-right">今日初始值 (庫存)</th>
+                <th class="py-3 px-3 text-right">預估下週剩餘量</th>
+                <th class="py-3 px-3 text-right">藥品基準量</th>
+                <th class="py-3 px-3 text-right">預估缺口 / 餘裕</th>
+              </tr>
+            </thead>
+            <tbody id="drugTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- 頁籤二：模型說明 -->
+    <div id="tab-guide" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 text-sm text-slate-700">
+        <h2 class="text-lg font-extrabold text-navy">資料匯入與氣象 API 設定說明</h2>
+        <ul class="list-disc pl-5 space-y-2">
+          <li><strong>CWA API Key 設定</strong>：將中央氣象署授權金鑰貼入上方輸入框並點擊抓取，系統會自動透過瀏覽器 <code>localStorage</code> 記住，下次開啟免重輸。發布到公開 GitHub Pages 前請確認程式碼中 <code>DEFAULT_CWA_API_KEY</code> 保持空白。</li>
+          <li><strong>每日藥品消耗量 Excel / CSV 匯入</strong>：可直接上傳醫院原始報表（<code>.xlsx</code> 或 <code>.csv</code>），系統自動辨識 <code>消耗日期skey</code>（如 <code>20260801</code> 或 <code>20,260,801</code>）、<code>藥品5碼</code>、<code>消耗數量</code> 與 <code>使用劑量單位</code>，並自動依週（週一至週日）加總更新近 3 週實績。</li>
+          <li><strong>叫藥單位（使用劑量單位）</strong>：匯入後將自動顯示於表格數值後方及藥品標籤上，並同步寫入匯出之缺藥請購清單 CSV 中。</li>
+        </ul>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. 全域設定（發布到公開網頁前請保持空白，改用網頁輸入框 + localStorage 記憶）
+    // =========================================================================
+    const DEFAULT_CWA_API_KEY = '';
+    let isPreHoliday = false;
+
+    // 內建代表性示範藥品資料（匯入真實 CSV/Excel 後將自動對齊並更新數值與單位）
+    const CORE_DRUGS = [
+      { code: 'TAP03', name: 'Tapimycin inj 2.25Gm', unit: 'VIAL', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 開診天數, Y(t-1)', baseMean: 3454, sigma: 320, stockBase: 4100, initialStock: 3900, safetyOverride: null, tempCoef: 55, rangeCoef: 12, humCoef: 4, y1: 3420, y2: 3500, y3: 3390, rampNote: '高敏感抗生素' },
+      { code: 'DP380', name: 'Promostan inj 20mcg', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 溫差, Y(t-1)', baseMean: 208, sigma: 35, stockBase: 260, initialStock: 230, safetyOverride: null, tempCoef: -8, rangeCoef: 3.5, humCoef: 0.5, y1: 215, y2: 200, y3: 205, rampNote: '低溫需求上升' },
+      { code: 'EPI02', name: 'Epinephrine inj 1mg-VPP', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'RF', modelVars: '上週降水量, 氣壓, Y(t-1)', baseMean: 454, sigma: 62, stockBase: 550, initialStock: 510, safetyOverride: null, tempCoef: -4, rangeCoef: 2, humCoef: -1.5, y1: 460, y2: 445, y3: 450, rampNote: '急救常用' },
+      { code: 'TAZ01', name: 'Tazocin inj 2Gm/250mg', unit: 'VIAL', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 溼度, Y(t-1)', baseMean: 2885, sigma: 290, stockBase: 3300, initialStock: 3150, safetyOverride: null, tempCoef: 42, rangeCoef: 10, humCoef: 3, y1: 2860, y2: 2910, y3: 2840, rampNote: '常備廣效抗生素' },
+      { code: 'NOR02', name: 'Norepinephrine inj 4mg/4mL', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '測站氣壓, 開診天數, Y(t-1)', baseMean: 1196, sigma: 145, stockBase: 1400, initialStock: 1280, safetyOverride: null, tempCoef: -10, rangeCoef: 5, humCoef: 1, y1: 1210, y2: 1180, y3: 1190, rampNote: 'ICU 高周轉' },
+      { code: 'HIR02', name: 'Hiros S.R.M. cap 5/120mg', unit: 'CAP', group: 'Q1 高消耗×高敏感', model: 'Poly', modelVars: '上週極端溫差, 溼度', baseMean: 1878, sigma: 210, stockBase: 2200, initialStock: 2050, safetyOverride: null, tempCoef: -18, rangeCoef: 28, humCoef: 4, y1: 1920, y2: 1850, y3: 1860, rampNote: '過敏性鼻炎敏感' },
+      { code: 'ACE05', name: 'Acetaminophen tab 500mg', unit: 'TAB', group: 'Q2 高消耗×低敏感', model: 'SMA3', modelVars: 'Y(t-1), Y(t-2), Y(t-3)', baseMean: 5200, sigma: 380, stockBase: 6000, initialStock: 5800, safetyOverride: null, tempCoef: -5, rangeCoef: 4, humCoef: 0, y1: 5250, y2: 5180, y3: 5150, rampNote: '連假前提前領藥' },
+      { code: 'AC960', name: 'Cefadroxil cap 500mg', unit: 'CAP', group: 'Q2 高消耗×低敏感', model: 'Hybrid', modelVars: '開診天數, 連假虛擬變數', baseMean: 980, sigma: 110, stockBase: 1200, initialStock: 1100, safetyOverride: null, tempCoef: 6, rangeCoef: 2, humCoef: 1, y1: 990, y2: 960, y3: 985, rampNote: '' },
+      { code: 'ZCO01', name: 'Zcough soft cap 100mg', unit: 'CAP', group: 'Q3 低消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 極端溫差', baseMean: 420, sigma: 65, stockBase: 500, initialStock: 430, safetyOverride: null, tempCoef: -14, rangeCoef: 9, humCoef: 2, y1: 440, y2: 410, y3: 405, rampNote: '寒流鎮咳需求增' },
+      { code: 'AM430', name: 'Mepem inj 0.25Gm', unit: 'VIAL', group: 'Q4 低消耗×低敏感', model: 'OLS', modelVars: '開診天數, 基準均線', baseMean: 185, sigma: 28, stockBase: 250, initialStock: 240, safetyOverride: null, tempCoef: 2, rangeCoef: 1, humCoef: 0.5, y1: 180, y2: 190, y3: 185, rampNote: '' }
+    ];
+
+    // =========================================================================
+    // 2. 初始化與介面互動
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedKey = localStorage.getItem('cwa_api_key');
+      if (savedKey) {
+        document.getElementById('cwaApiKeyInput').value = savedKey;
+      }
+      updateScenario();
+    });
+
+    function showToast(msg, type = 'success') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 max-w-sm rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all duration-300 ${
+        type === 'error' ? 'bg-rose-600' : type === 'warn' ? 'bg-amber-600' : 'bg-teal-700'
+      }`;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function switchTab(tab) {
+      document.getElementById('tab-forecast').classList.toggle('hidden', tab !== 'forecast');
+      document.getElementById('tab-guide').classList.toggle('hidden', tab !== 'guide');
+      document.getElementById('tabBtn-forecast').className = tab === 'forecast'
+        ? 'px-4 py-2 rounded-lg text-sm font-bold bg-teal-500 text-white shadow-sm transition'
+        : 'px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 text-slate-200 hover:bg-white/20 transition';
+      document.getElementById('tabBtn-guide').className = tab === 'guide'
+        ? 'px-4 py-2 rounded-lg text-sm font-bold bg-teal-500 text-white shadow-sm transition'
+        : 'px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 text-slate-200 hover:bg-white/20 transition';
+    }
+
+    function togglePreHoliday() {
+      isPreHoliday = !isPreHoliday;
+      const btn = document.getElementById('btnPreHoliday');
+      if (isPreHoliday) {
+        btn.textContent = '● 已開啟（提前領藥潮）';
+        btn.className = 'mt-1 w-full py-2 px-3 rounded-lg text-xs font-bold border transition bg-amber-100 text-amber-800 border-amber-400';
+      } else {
+        btn.textContent = '未開啟（正常週）';
+        btn.className = 'mt-1 w-full py-2 px-3 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300';
+      }
+      updateScenario();
+    }
+
+    function getApiKey() {
+      const inputVal = document.getElementById('cwaApiKeyInput').value.trim();
+      const key = inputVal || DEFAULT_CWA_API_KEY || localStorage.getItem('cwa_api_key') || '';
+      if (inputVal) {
+        localStorage.setItem('cwa_api_key', inputVal);
+      }
+      return key;
+    }
+
+    // =========================================================================
+    // 3. 中央氣象署 API 串接（7 日預報 / 即時觀測 / 上週 7 日歷史統計）
+    // =========================================================================
+    async function fetchNextWeekWeather() {
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        showToast('請先輸入中央氣象署 CWA API Key', 'error');
+        return;
+      }
+      try {
+        const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-D0047-091?Authorization=${encodeURIComponent(apiKey)}&locationName=${encodeURIComponent('臺中市')}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const loc = data?.records?.Locations?.[0]?.Location?.[0];
+        if (!loc) throw new Error('找不到臺中市預報資料');
+
+        const els = loc.WeatherElement || [];
+        const findEl = (names) => els.find(e => names.some(n => (e.ElementName || '').includes(n)));
+        const tempEl = findEl(['平均溫度', '溫度']);
+        const maxEl = findEl(['最高溫度']);
+        const minEl = findEl(['最低溫度']);
+        const humEl = findEl(['平均相對濕度', '相對濕度']);
+
+        const temps = [], maxs = [], mins = [], hums = [];
+        let firstDate = '', lastDate = '';
+
+        (tempEl?.Time || []).forEach((t, i) => {
+          const st = (t.StartTime || '').slice(5, 10).replace('-', '/');
+          const et = (t.EndTime || '').slice(5, 10).replace('-', '/');
+          if (i === 0 && st) firstDate = st;
+          if (et) lastDate = et;
+          const vObj = t.ElementValue?.[0] || {};
+          const val = parseFloat(vObj.Temperature ?? vObj.AverageTemperature ?? Object.values(vObj)[0]);
+          if (!isNaN(val)) temps.push(val);
+        });
+        (maxEl?.Time || []).forEach(t => {
+          const vObj = t.ElementValue?.[0] || {};
+          const val = parseFloat(vObj.MaxTemperature ?? Object.values(vObj)[0]);
+          if (!isNaN(val)) maxs.push(val);
+        });
+        (minEl?.Time || []).forEach(t => {
+          const vObj = t.ElementValue?.[0] || {};
+          const val = parseFloat(vObj.MinTemperature ?? Object.values(vObj)[0]);
+          if (!isNaN(val)) mins.push(val);
+        });
+        (humEl?.Time || []).forEach(t => {
+          const vObj = t.ElementValue?.[0] || {};
+          const val = parseFloat(vObj.RelativeHumidity ?? Object.values(vObj)[0]);
+          if (!isNaN(val)) hums.push(val);
+        });
+
+        const avgTemp = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : 18;
+        const maxT = maxs.length ? Math.max(...maxs) : (temps.length ? Math.max(...temps) : 22);
+        const minT = mins.length ? Math.min(...mins) : (temps.length ? Math.min(...temps) : 14);
+        const rangeT = Math.max(3, Math.min(16, maxT - minT));
+        const avgHum = hums.length ? hums.reduce((a, b) => a + b, 0) / hums.length : 72;
+
+        document.getElementById('sliderTemp').value = avgTemp.toFixed(1);
+        document.getElementById('sliderRange').value = rangeT.toFixed(1);
+        document.getElementById('sliderHum').value = Math.round(avgHum);
+
+        const dateRangeText = (firstDate && lastDate) ? `${firstDate}–${lastDate}，` : '';
+        document.getElementById('weatherBadge').textContent =
+          `✅ 氣象署臺中市預報（${dateRangeText}共 ${temps.length} 筆時段）：均溫 ${avgTemp.toFixed(1)}°C / 溫差 ${rangeT.toFixed(1)}°C / 溼度 ${Math.round(avgHum)}%`;
+        updateScenario();
+        showToast(`已成功抓取臺中市 7 日預報（${temps.length} 筆時段）`);
+      } catch (err) {
+        console.error(err);
+        showToast('抓取 7 日預報失敗，請檢查 API Key 或網路連線', 'error');
+      }
+    }
+
+    async function fetchTaichungObs() {
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        showToast('請先輸入中央氣象署 CWA API Key', 'error');
+        return;
+      }
+      try {
+        const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001?Authorization=${encodeURIComponent(apiKey)}&StationId=467490`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const st = data?.records?.Station?.[0];
+        if (!st) throw new Error('找不到臺中測站 467490 資料');
+
+        const we = st.WeatherElement || {};
+        const obsTime = (st.ObsTime?.DateTime || '').slice(5, 16).replace('T', ' ');
+        const temp = parseFloat(we.AirTemperature);
+        const hum = parseFloat(we.RelativeHumidity);
+        const pres = parseFloat(we.AirPressure);
+        const rain = parseFloat(we.Now?.Precipitation);
+        const sun = parseFloat(we.SunshineDuration);
+        const high = parseFloat(we.DailyExtreme?.DailyHigh?.TemperatureInfo?.AirTemperature);
+        const low = parseFloat(we.DailyExtreme?.DailyLow?.TemperatureInfo?.AirTemperature);
+
+        if (!isNaN(temp) && temp > -50) document.getElementById('lagTemp').value = temp.toFixed(1);
+        if (!isNaN(high) && !isNaN(low)) document.getElementById('lagRange').value = Math.max(0, high - low).toFixed(1);
+        if (!isNaN(hum) && hum >= 0) document.getElementById('lagHum').value = Math.round(hum);
+        if (!isNaN(rain) && rain >= 0) document.getElementById('lagRain').value = rain.toFixed(1);
+        if (!isNaN(pres) && pres > 0) document.getElementById('lagPres').value = pres.toFixed(1);
+        if (!isNaN(sun) && sun >= 0) document.getElementById('lagSun').value = sun.toFixed(1);
+
+        document.getElementById('obsBadge').textContent = `✅ 已更新臺中測站即時觀測 (${obsTime})`;
+        updateScenario();
+        showToast('已帶入臺中測站 467490 最新觀測數值');
+      } catch (err) {
+        console.error(err);
+        showToast('抓取即時觀測失敗，請檢查 API Key', 'error');
+      }
+    }
+
+    async function fetchLastWeekHistory() {
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        showToast('請先輸入中央氣象署 CWA API Key', 'error');
+        return;
+      }
+      try {
+        const now = new Date();
+        const day = now.getDay() || 7;
+        const lastSun = new Date(now);
+        lastSun.setDate(now.getDate() - day);
+        const lastMon = new Date(lastSun);
+        lastMon.setDate(lastSun.getDate() - 6);
+        const fmt = d => d.toISOString().slice(0, 10);
+
+        const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/C-B0024-001?Authorization=${encodeURIComponent(apiKey)}&StationID=467490&timeFrom=${fmt(lastMon)}&timeTo=${fmt(lastSun)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const obsList = data?.records?.location?.[0]?.stationObsTimes?.stationObsTime || [];
+        if (!obsList.length) throw new Error('歷史 API 回傳空白');
+
+        const temps = [], maxs = [], mins = [], hums = [], rains = [], press = [], suns = [];
+        obsList.forEach(item => {
+          const el = item.weatherElements || {};
+          const t = parseFloat(el.AirTemperature);
+          const h = parseFloat(el.RelativeHumidity);
+          const r = parseFloat(el.Precipitation);
+          const p = parseFloat(el.AirPressure);
+          const s = parseFloat(el.SunshineDuration);
+          if (!isNaN(t) && t > -50) { temps.push(t); maxs.push(t); mins.push(t); }
+          if (!isNaN(h) && h >= 0) hums.push(h);
+          if (!isNaN(r) && r >= 0) rains.push(r);
+          if (!isNaN(p) && p > 0) press.push(p);
+          if (!isNaN(s) && s >= 0) suns.push(s);
+        });
+
+        if (temps.length) {
+          document.getElementById('lagTemp').value = (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1);
+          document.getElementById('lagRange').value = (Math.max(...maxs) - Math.min(...mins)).toFixed(1);
+        }
+        if (hums.length) document.getElementById('lagHum').value = Math.round(hums.reduce((a, b) => a + b, 0) / hums.length);
+        if (rains.length) document.getElementById('lagRain').value = rains.reduce((a, b) => a + b, 0).toFixed(1);
+        if (press.length) document.getElementById('lagPres').value = (press.reduce((a, b) => a + b, 0) / press.length).toFixed(1);
+        if (suns.length) document.getElementById('lagSun').value = suns.reduce((a, b) => a + b, 0).toFixed(1);
+
+        document.getElementById('obsBadge').textContent = `✅ 已更新上週歷史統計 (${fmt(lastMon)} ~ ${fmt(lastSun)})`;
+        updateScenario();
+        showToast('已成功計算上週 7 日歷史氣象統計');
+      } catch (err) {
+        console.error(err);
+        showToast('瀏覽器無法直接讀取 C-B0024-001（可能受 CORS 限制），建議手動微調或改用即時觀測', 'warn');
+      }
+    }
+
+    // =========================================================================
+    // 4. 情境計算與表格渲染
+    // =========================================================================
+    let computedRows = [];
+
+    function updateScenario() {
+      const temp = parseFloat(document.getElementById('sliderTemp').value);
+      const range = parseFloat(document.getElementById('sliderRange').value);
+      const hum = parseFloat(document.getElementById('sliderHum').value);
+      const days = parseInt(document.getElementById('sliderDays').value, 10);
+      const Z = parseFloat(document.getElementById('selectZ').value);
+
+      document.getElementById('valTemp').textContent = `${temp.toFixed(1)} °C`;
+      document.getElementById('valRange').textContent = `${range.toFixed(1)} °C`;
+      document.getElementById('valHum').textContent = `${hum} %`;
+      document.getElementById('valDays').textContent = `${days} 天`;
+
+      computedRows = CORE_DRUGS.map((d, idx) => {
+        const sma3 = (d.y1 + d.y2 + d.y3) / 3;
+        const weatherDelta = (temp - 20) * d.tempCoef + (range - 8) * d.rangeCoef + (hum - 70) * d.humCoef;
+        const dayFactor = days / 5;
+        const holidayFactor = isPreHoliday ? 1.18 : 1.0;
+
+        const yHat = Math.max(0, Math.round((sma3 + weatherDelta) * dayFactor * holidayFactor));
+        const safetyStock = d.safetyOverride !== null ? d.safetyOverride : Math.round(Z * d.sigma);
+        const requiredTotal = yHat + safetyStock;
+        const initialStock = d.initialStock ?? d.stockBase;
+        const remainingStock = initialStock - yHat;
+        const isLowRemaining = remainingStock < safetyStock;
+        const gap = requiredTotal - d.stockBase;
+        const isShortage = gap > 0;
+
+        return {
+          idx,
+          ...d,
+          unit: d.unit || '',
+          initialStock,
+          remainingStock,
+          isLowRemaining,
+          yHat,
+          safetyStock,
+          requiredTotal,
+          gap,
+          isShortage
+        };
+      });
+
+      const shortageCount = computedRows.filter(r => r.isShortage).length;
+      const lowRemCount = computedRows.filter(r => r.isLowRemaining).length;
+      const totalGap = computedRows.filter(r => r.isShortage).reduce((sum, r) => sum + r.gap, 0);
+
+      document.getElementById('kpiTotal').textContent = `${computedRows.length} 項`;
+      document.getElementById('kpiShortage').textContent = `${shortageCount} 項`;
+      document.getElementById('kpiLowRem').textContent = `${lowRemCount} 項`;
+      document.getElementById('kpiTotalGap').textContent = totalGap.toLocaleString();
+
+      renderTable();
+    }
+
+    function updateDrugInitialStock(idx, val) {
+      CORE_DRUGS[idx].initialStock = Math.max(0, parseInt(val, 10) || 0);
+      updateScenario();
+    }
+
+    function updateDrugStockBase(idx, val) {
+      CORE_DRUGS[idx].stockBase = Math.max(0, parseInt(val, 10) || 0);
+      updateScenario();
+    }
+
+    function renderTable() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const grp = document.getElementById('filterGroup').value;
+      const onlyShort = document.getElementById('filterShortageOnly').checked;
+
+      const filtered = computedRows.filter(r => {
+        if (q && !r.code.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q)) return false;
+        if (grp !== 'ALL' && r.group !== grp) return false;
+        if (onlyShort && !r.isShortage) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById('drugTableBody');
+      tbody.innerHTML = filtered.map(r => {
+        const rowBg = r.isShortage ? 'bg-rose-50/40 hover:bg-rose-50' : 'hover:bg-slate-50';
+        const statusBadge = r.isShortage
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">缺藥預警</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">庫存安全</span>`;
+        const modelBadgeClass = r.model === 'Hybrid' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-700';
+
+        const remDisplay = r.isLowRemaining
+          ? `<span class="text-amber-700 font-bold">${r.remainingStock.toLocaleString()}</span>`
+          : `<span class="text-slate-700 font-semibold">${r.remainingStock.toLocaleString()}</span>`;
+
+        const gapDisplay = r.isShortage
+          ? `<span class="text-rose-600 font-bold">+${r.gap.toLocaleString()}</span>`
+          : `<span class="text-emerald-700 font-semibold">${r.gap.toLocaleString()}</span>`;
+
+        const unitTag = r.unit ? `<span class="ml-1 text-[10px] font-normal text-slate-400">${r.unit}</span>` : '';
+
+        return `
+          <tr class="${rowBg} transition">
+            <td class="py-3 px-3 whitespace-nowrap">${statusBadge}</td>
+            <td class="py-3 px-3">
+              <div class="font-bold text-navy flex items-center gap-1.5 flex-wrap">
+                <span>${r.code}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${modelBadgeClass}">${r.model}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600">${r.group}</span>
+                ${r.unit ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">${r.unit}</span>` : ''}
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${r.name}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">變數：${r.modelVars}</div>
+            </td>
+            <td class="py-3 px-3 text-right font-mono font-medium text-slate-700">${r.yHat.toLocaleString()}${unitTag}</td>
+            <td class="py-3 px-3 text-right font-mono text-teal-700">+${r.safetyStock.toLocaleString()}${unitTag}</td>
+            <td class="py-3 px-3 text-right font-mono font-bold text-navy text-sm">${r.requiredTotal.toLocaleString()}${unitTag}</td>
+            <td class="py-3 px-3 text-right">
+              <input type="number" min="0" step="10" value="${r.initialStock}" onchange="updateDrugInitialStock(${r.idx}, this.value)"
+                class="w-24 text-right font-mono text-xs font-semibold rounded-lg border border-teal-300 bg-teal-50/40 px-2 py-1 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+            </td>
+            <td class="py-3 px-3 text-right font-mono text-sm">${remDisplay}${unitTag}</td>
+            <td class="py-3 px-3 text-right">
+              <input type="number" min="0" step="10" value="${r.stockBase}" onchange="updateDrugStockBase(${r.idx}, this.value)"
+                class="w-24 text-right font-mono text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2 py-1 focus:outline-none focus:ring-2 focus:ring-navy" />
+            </td>
+            <td class="py-3 px-3 text-right font-mono text-sm">${gapDisplay}${unitTag}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 5. CSV / Excel 匯入與匯出（已修復 downloadBlob 與缺少的輔助函式）
+    // =========================================================================
+    function downloadBlob(content, filename) {
+      const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadInitTemplate() {
+      const header = '藥品5碼,基準量,安全量,現有庫存,使用劑量單位,上週消耗量,上2週消耗量,上3週消耗量';
+      const rows = CORE_DRUGS.map(d => `${d.code},${d.stockBase},${d.safetyOverride ?? Math.round(1.645 * d.sigma)},${d.initialStock},${d.unit},${d.y1},${d.y2},${d.y3}`);
+      downloadBlob([header, ...rows].join('\n'), '藥品基準量_匯入範本.csv');
+      showToast('已下載藥品基準量範本 CSV');
+    }
+
+    function downloadDailyTemplate() {
+      const header = '消耗日期skey,藥品5碼,消耗數量,使用劑量單位';
+      const sample = [
+        '20260801,ACE05,120,TAB',
+        '20260802,ACE05,95,TAB',
+        '20260801,TAP03,45,VIAL'
+      ];
+      downloadBlob([header, ...sample].join('\n'), '每日藥品消耗量_匯入範本.csv');
+      showToast('已下載每日消耗量範本 CSV');
+    }
+
+    function getWeekStartKey(rawVal) {
+      if (rawVal === null || rawVal === undefined || rawVal === '') return '';
+      let dt = null;
+      if (typeof rawVal === 'number' && rawVal > 20000 && rawVal < 80000) {
+        // Excel 日期序列值轉換
+        const utcDays = Math.floor(rawVal - 25569);
+        dt = new Date(utcDays * 86400 * 1000);
+      } else {
+        const s = String(rawVal).replace(/,/g, '').replace(/"/g, '').trim();
+        if (/^\d{8}$/.test(s)) {
+          dt = new Date(parseInt(s.slice(0, 4), 10), parseInt(s.slice(4, 6), 10) - 1, parseInt(s.slice(6, 8), 10));
+        } else if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(s)) {
+          const parts = s.split(/[-/]/);
+          dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        } else if (/^\d{3}[-/]\d{1,2}[-/]\d{1,2}$/.test(s)) {
+          const parts = s.split(/[-/]/);
+          dt = new Date(parseInt(parts[0], 10) + 1911, parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        }
+      }
+      if (!dt || isNaN(dt.getTime())) return '';
+      const day = dt.getDay();
+      const diff = (day === 0 ? -6 : 1 - day); // 對齊週一
+      const mon = new Date(dt);
+      mon.setDate(dt.getDate() + diff);
+      const y = mon.getFullYear();
+      const m = String(mon.getMonth() + 1).padStart(2, '0');
+      const d = String(mon.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function handleImportInitFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const data = new Uint8Array(ev.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true });
+        if (!rows.length) return;
+
+        const headers = rows[0].map(h => String(h || '').replace(/"/g, '').trim());
+        const codeIdx = headers.findIndex(h => h.includes('藥品5碼') || h.includes('代碼') || h.includes('5碼') || h.includes('料號') || h.toLowerCase() === 'code');
+        const baseIdx = headers.findIndex(h => h.includes('基準量') || h.includes('基準') || h.includes('常備量'));
+        const safeIdx = headers.findIndex(h => h.includes('安全量') || h.includes('安全庫存') || h.includes('安全'));
+        const stockIdx = headers.findIndex(h => h.includes('現有庫存') || h.includes('目前庫存') || h.includes('庫存量') || h.includes('結存') || h.includes('庫存'));
+        const unitIdx = headers.findIndex(h => h.includes('使用劑量單位') || h.includes('劑量單位') || h.includes('單位'));
+        const y1Idx = headers.findIndex(h => h.includes('上週'));
+        const y2Idx = headers.findIndex(h => h.includes('上2週'));
+        const y3Idx = headers.findIndex(h => h.includes('上3週'));
+
+        if (codeIdx === -1) {
+          showToast('找不到「藥品代碼 / 藥品5碼」欄位', 'error');
+          return;
+        }
+
+        let count = 0;
+        const parseNum = (v) => parseFloat(String(v ?? '').replace(/,/g, '').trim());
+
+        for (let i = 1; i < rows.length; i++) {
+          const cols = rows[i];
+          if (!cols) continue;
+          const code = String(cols[codeIdx] || '').replace(/"/g, '').trim();
+          const drug = CORE_DRUGS.find(d => d.code === code);
+          if (!drug) continue;
+
+          if (baseIdx !== -1 && cols[baseIdx] !== undefined && cols[baseIdx] !== '') {
+            const val = parseNum(cols[baseIdx]);
+            if (!isNaN(val)) drug.stockBase = Math.round(val);
+          }
+          if (safeIdx !== -1 && cols[safeIdx] !== undefined && cols[safeIdx] !== '') {
+            const val = parseNum(cols[safeIdx]);
+            if (!isNaN(val)) drug.safetyOverride = Math.round(val);
+          }
+          if (stockIdx !== -1 && cols[stockIdx] !== undefined && cols[stockIdx] !== '') {
+            const val = parseNum(cols[stockIdx]);
+            if (!isNaN(val)) drug.initialStock = Math.round(val);
+          }
+          if (unitIdx !== -1 && cols[unitIdx]) {
+            const unitStr = String(cols[unitIdx]).replace(/"/g, '').trim();
+            if (unitStr) drug.unit = unitStr;
+          }
+          if (y1Idx !== -1 && cols[y1Idx] !== undefined && cols[y1Idx] !== '') {
+            const val = parseNum(cols[y1Idx]);
+            if (!isNaN(val)) drug.y1 = Math.round(val);
+          }
+          if (y2Idx !== -1 && cols[y2Idx] !== undefined && cols[y2Idx] !== '') {
+            const val = parseNum(cols[y2Idx]);
+            if (!isNaN(val)) drug.y2 = Math.round(val);
+          }
+          if (y3Idx !== -1 && cols[y3Idx] !== undefined && cols[y3Idx] !== '') {
+            const val = parseNum(cols[y3Idx]);
+            if (!isNaN(val)) drug.y3 = Math.round(val);
+          }
+          count++;
+        }
+        updateScenario();
+        showToast(`已成功匯入並更新 ${count} 項藥品基準量／初始資料`);
+        e.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function handleImportDailyFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const data = new Uint8Array(ev.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true });
+        if (!rows.length) return;
+
+        const headers = rows[0].map(h => String(h || '').replace(/"/g, '').trim());
+        const dateIdx = headers.findIndex(h => h.includes('日期') || h.toLowerCase().includes('skey') || h.toLowerCase().includes('date'));
+        const codeIdx = headers.findIndex(h => h.includes('藥品5碼') || h.includes('代碼') || h.includes('5碼') || h.toLowerCase() === 'code');
+        const qtyIdx = headers.findIndex(h => h.includes('消耗數量') || h.includes('消耗') || h.includes('數量') || h.includes('用量') || h.toLowerCase().includes('qty') || h.toLowerCase().includes('amount'));
+        const unitIdx = headers.findIndex(h => h.includes('使用劑量單位') || h.includes('劑量單位') || h.includes('單位') || h.toLowerCase().includes('unit'));
+
+        if (dateIdx === -1 || codeIdx === -1 || qtyIdx === -1) {
+          showToast('找不到「消耗日期skey」、「藥品5碼」或「消耗數量」欄位', 'error');
+          return;
+        }
+
+        const drugMap = {};
+        CORE_DRUGS.forEach((d, i) => { drugMap[d.code] = i; });
+        const weeklyMap = {};
+        const allWeeksSet = new Set();
+        let validRows = 0;
+
+        for (let i = 1; i < rows.length; i++) {
+          const cols = rows[i];
+          if (!cols) continue;
+          const weekKey = getWeekStartKey(cols[dateIdx]);
+          const codeKey = String(cols[codeIdx] || '').replace(/"/g, '').trim();
+          const qty = parseFloat(String(cols[qtyIdx] || '0').replace(/,/g, ''));
+          if (!weekKey || !codeKey || !(codeKey in drugMap) || isNaN(qty) || qty < 0) continue;
+
+          if (unitIdx !== -1 && cols[unitIdx]) {
+            const unitStr = String(cols[unitIdx]).replace(/"/g, '').trim();
+            if (unitStr) {
+              CORE_DRUGS[drugMap[codeKey]].unit = unitStr;
+            }
+          }
+
+          if (!weeklyMap[codeKey]) weeklyMap[codeKey] = {};
+          weeklyMap[codeKey][weekKey] = (weeklyMap[codeKey][weekKey] || 0) + qty;
+          allWeeksSet.add(weekKey);
+          validRows++;
+        }
+
+        const sortedWeeks = Array.from(allWeeksSet).sort();
+        const last3 = sortedWeeks.slice(-3);
+        Object.keys(weeklyMap).forEach(code => {
+          const d = CORE_DRUGS[drugMap[code]];
+          const wObj = weeklyMap[code];
+          if (last3.length >= 1) d.y1 = Math.round(wObj[last3[last3.length - 1]] || d.y1);
+          if (last3.length >= 2) d.y2 = Math.round(wObj[last3[last3.length - 2]] || d.y2);
+          if (last3.length >= 3) d.y3 = Math.round(wObj[last3[last3.length - 3]] || d.y3);
+        });
+
+        updateScenario();
+        showToast(`已彙整 ${validRows} 筆明細（共 ${sortedWeeks.length} 週）並更新劑量單位`);
+        e.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportShortageCSV() {
+      const shortageItems = computedRows.filter(r => r.isShortage);
+      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '最佳模型', '使用變數', '群組分類', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '剩餘量警示', '藥品基準量', '建議補貨缺口', '爬坡期備註'];
+      const rows = shortageItems.map(r => [r.code, `"${r.name}"`, `"${r.unit}"`, r.model, `"${r.modelVars}"`, r.group, r.yHat, r.safetyStock, r.requiredTotal, r.initialStock, r.remainingStock, r.isLowRemaining ? '剩餘量低於安全量' : '正常', r.stockBase, r.gap, `"${r.rampNote}"`].join(','));
+      downloadBlob([header.join(','), ...rows].join('\n'), '缺藥請購清單.csv');
+    }
+
+    function exportAllCSV() {
+      const sortedRows = [...computedRows].sort((a, b) => b.gap - a.gap);
+      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '群組分類', '最佳模型', '使用變數', '狀態', '剩餘量警示', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '藥品基準量', '預估缺口/餘裕', '爬坡期備註'];
+      const rows = sortedRows.map(r => [
+        r.code,
+        `"${r.name}"`,
+        `"${r.unit}"`,
+        r.group,
+        r.model,
+        `"${r.modelVars}"`,
+        r.isShortage ? '缺藥預警' : '庫存安全',
+        r.isLowRemaining ? '剩餘量低於安全量' : '正常',
+        r.yHat,
+        r.safetyStock,
+        r.requiredTotal,
+        r.initialStock,
+        r.remainingStock,
+        r.stockBase,
+        r.gap,
+        `"${r.rampNote}"`
+      ].join(','));
+      downloadBlob([header.join(','), ...rows].join('\n'), '全部藥品預測清單.csv');
+    }
+  </script>
+</body>
+</html>
