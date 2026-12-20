@@ -179,6 +179,9 @@
             <button type="button" id="btn-fetch-weather" onclick="fetchNextWeekWeather()" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
               🔄 抓取氣象署臺中測站 7 日預報
             </button>
+            <button type="button" id="btn-fetch-obs" onclick="fetchTaichungObsWeather()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
+              📡 抓取臺中測站 6 項觀測實績
+            </button>
             <button type="button" onclick="exportAll96CSV()" class="bg-navy hover:bg-navy-light text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
               匯出全部 96 項清單 (含爬坡期備註)
@@ -210,6 +213,30 @@
               選擇 CSV 檔案匯入
             </label>
             <input id="import-stock-csv" type="file" accept=".csv,text/csv" onchange="handleImportStockCSV(event)" class="hidden" />
+          </div>
+        </div>
+
+        <!-- NEW: Import Daily Consumption CSV Bar (Auto-aggregate to Weekly) -->
+        <div class="bg-teal-50/70 border border-teal-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start sm:items-center gap-2.5">
+            <div class="p-1.5 rounded-lg bg-teal-600 text-white shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            </div>
+            <div>
+              <p class="text-xs font-bold text-teal-900">匯入「每日藥品消耗量」CSV（自動依週彙整並更新上週／近 3 週實績）</p>
+              <p class="text-[11px] text-teal-800/80">支援一次匯入 <strong>4 個月歷史明細</strong> 或 <strong>每週固定匯入上週 7 天</strong>；欄位：<code class="bg-white px-1 py-0.5 rounded border border-teal-200">日期</code>、<code class="bg-white px-1 py-0.5 rounded border border-teal-200">藥品代碼</code>、<code class="bg-white px-1 py-0.5 rounded border border-teal-200">消耗量</code></p>
+              <p id="daily-import-status" class="hidden text-[11px] font-semibold text-emerald-700 mt-1"></p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" onclick="downloadDailyTemplateCSV()" class="bg-white hover:bg-teal-50 text-teal-800 border border-teal-300 text-xs font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer">
+              下載每日明細範本 (CSV)
+            </button>
+            <label for="import-daily-csv" class="bg-navy hover:bg-navy-light text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 shadow-sm">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              匯入每日消耗 CSV
+            </label>
+            <input id="import-daily-csv" type="file" accept=".csv,text/csv" onchange="handleImportDailyCSV(event)" class="hidden" />
           </div>
         </div>
 
@@ -265,6 +292,44 @@
               <option value="1.645" selected>95% 建議標準 (Z = 1.645)</option>
               <option value="2.05">98% 急救防線 (Z = 2.05)</option>
             </select>
+          </div>
+        </div>
+
+        <!-- NEW: Lag-1 (Last Week) 6 Weather Observation Factors Panel -->
+        <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 space-y-2">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="w-2 h-2 rounded-full bg-indigo-600 inline-block"></span>
+              <span class="text-xs font-bold text-indigo-900">上週遞延氣象實績（Lag-1，共 6 個因子｜臺中測站 467490）</span>
+              <span id="obs-status-badge" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200"></span>
+            </div>
+            <span class="text-[11px] text-indigo-700/80">可點上方按鈕自動帶入最新觀測值，或直接手動微調</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+            <label class="block">
+              <span class="text-[11px] font-semibold text-slate-600">上週_氣溫 (°C)</span>
+              <input id="lag1-temp" type="number" step="0.1" value="17.5" onchange="updateScenario()" class="mt-0.5 w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 font-mono font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-semibold text-slate-600">上週_極端溫差 (°C)</span>
+              <input id="lag1-diff" type="number" step="0.1" value="8.5" onchange="updateScenario()" class="mt-0.5 w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 font-mono font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-semibold text-slate-600">上週_相對溼度 (%)</span>
+              <input id="lag1-humid" type="number" step="1" value="76" onchange="updateScenario()" class="mt-0.5 w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 font-mono font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-semibold text-slate-600">上週_降水量 (mm)</span>
+              <input id="lag1-rain" type="number" step="0.1" value="0.0" onchange="updateScenario()" class="mt-0.5 w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 font-mono font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-semibold text-slate-600">上週_測站氣壓 (hPa)</span>
+              <input id="lag1-pres" type="number" step="0.1" value="1018.5" onchange="updateScenario()" class="mt-0.5 w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 font-mono font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-semibold text-slate-600">上週_日照時數 (hr)</span>
+              <input id="lag1-sun" type="number" step="0.1" value="5.2" onchange="updateScenario()" class="mt-0.5 w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 font-mono font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </label>
           </div>
         </div>
 
@@ -1321,6 +1386,147 @@
       reader.readAsText(file, 'utf-8');
     }
 
+    // Download Daily Consumption Template CSV
+    function downloadDailyTemplateCSV() {
+      const header = ['日期', '藥品代碼', '消耗量'];
+      const sampleDates = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'];
+      const sampleDrugs = ['ZCO01', 'AC960', 'BP030'];
+      const rows = [];
+      sampleDates.forEach((dt, dIdx) => {
+        sampleDrugs.forEach(code => {
+          const target = CORE_DRUGS.find(d => d.code === code);
+          const dailyAvg = target ? Math.round(target.baseMean / 5) : 100;
+          const isWeekend = dIdx >= 5;
+          const qty = isWeekend ? Math.round(dailyAvg * 0.2) : Math.round(dailyAvg * (0.9 + ((dIdx * 7) % 3) * 0.1));
+          rows.push([dt, code, qty].join(','));
+        });
+      });
+      const csvContent = '\uFEFF' + [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '每日藥品消耗量_匯入範本.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('已下載「每日藥品消耗量」範本 CSV', 'info');
+    }
+
+    // Helper: Get Monday YYYY-MM-DD key for weekly aggregation
+    function getWeekStartKey(dateStr) {
+      const normalized = dateStr.replace(/\//g, '-').trim();
+      const d = new Date(normalized);
+      if (isNaN(d.getTime())) return null;
+      const day = d.getDay(); // 0 = Sun, 1 = Mon, ...
+      const diffToMonday = (day === 0 ? -6 : 1 - day);
+      d.setDate(d.getDate() + diffToMonday);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const da = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${da}`;
+    }
+
+    // Handle Daily Consumption CSV Import & Auto Weekly Aggregation
+    function handleImportDailyCSV(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const text = String(e.target.result || '').replace(/^\uFEFF/, '');
+          const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+          if (lines.length < 2) {
+            showToast('CSV 檔案內容為空或缺少資料列', 'warning');
+            return;
+          }
+
+          const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
+          const dateIdx = headers.findIndex(h => h.includes('日期') || h.toLowerCase().includes('date'));
+          const codeIdx = headers.findIndex(h => h.includes('代碼') || h.toLowerCase() === 'code');
+          const qtyIdx = headers.findIndex(h => h.includes('消耗') || h.includes('數量') || h.includes('用量') || h.toLowerCase().includes('qty') || h.toLowerCase().includes('amount'));
+
+          if (dateIdx === -1 || codeIdx === -1 || qtyIdx === -1) {
+            showToast('找不到「日期」、「藥品代碼」或「消耗量」欄位，請參考範本 CSV', 'error');
+            return;
+          }
+
+          const drugMap = {};
+          CORE_DRUGS.forEach((d, i) => { drugMap[d.code.trim().toUpperCase()] = i; });
+
+          // weeklyMap[codeKey][weekStartKey] = totalQty
+          const weeklyMap = {};
+          const allWeeksSet = new Set();
+          let validRows = 0;
+
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split(',').map(c => c.replace(/"/g, '').trim());
+            const weekKey = getWeekStartKey(cols[dateIdx] || '');
+            const codeKey = (cols[codeIdx] || '').toUpperCase();
+            const qty = parseFloat(cols[qtyIdx]);
+
+            if (!weekKey || !codeKey || !(codeKey in drugMap) || isNaN(qty) || qty < 0) continue;
+
+            if (!weeklyMap[codeKey]) weeklyMap[codeKey] = {};
+            weeklyMap[codeKey][weekKey] = (weeklyMap[codeKey][weekKey] || 0) + qty;
+            allWeeksSet.add(weekKey);
+            validRows++;
+          }
+
+          const sortedWeeks = Array.from(allWeeksSet).sort(); // ascending: oldest -> newest
+          if (sortedWeeks.length === 0 || validRows === 0) {
+            showToast('未解析到有效的每日消耗資料，請檢查日期格式（如 2026-12-20）與藥品代碼', 'warning');
+            return;
+          }
+
+          let updatedDrugs = 0;
+          Object.keys(weeklyMap).forEach(codeKey => {
+            const target = CORE_DRUGS[drugMap[codeKey]];
+            const wObj = weeklyMap[codeKey];
+            const latestIdx = sortedWeeks.length - 1;
+            const w1 = sortedWeeks[latestIdx];
+            const w2 = latestIdx >= 1 ? sortedWeeks[latestIdx - 1] : null;
+            const w3 = latestIdx >= 2 ? sortedWeeks[latestIdx - 2] : null;
+
+            // Shift existing lags if only 1 new week is uploaded
+            if (sortedWeeks.length === 1) {
+              target.lag3Qty = (typeof target.lag2Qty === 'number') ? target.lag2Qty : target.baseMean;
+              target.lag2Qty = (typeof target.lastWeekQty === 'number') ? target.lastWeekQty : target.baseMean;
+              target.lastWeekQty = Math.round(wObj[w1] || 0);
+            } else {
+              if (w1 !== null) target.lastWeekQty = Math.round(wObj[w1] || 0);
+              if (w2 !== null) target.lag2Qty = Math.round(wObj[w2] || 0);
+              if (w3 !== null) target.lag3Qty = Math.round(wObj[w3] || 0);
+            }
+
+            // If >= 4 weeks uploaded (e.g., 4 months historical data), update baseMean
+            if (sortedWeeks.length >= 4) {
+              const vals = sortedWeeks.map(wk => wObj[wk] || 0);
+              const sum = vals.reduce((a, b) => a + b, 0);
+              target.baseMean = Math.round(sum / vals.length);
+            }
+            updatedDrugs++;
+          });
+
+          const statusEl = document.getElementById('daily-import-status');
+          if (statusEl) {
+            statusEl.classList.remove('hidden');
+            statusEl.textContent = `✅ 已彙整 ${validRows.toLocaleString()} 筆每日紀錄 → 共 ${sortedWeeks.length} 週（${sortedWeeks[0]} ～ ${sortedWeeks[sortedWeeks.length - 1]}），更新 ${updatedDrugs} 項藥品並即時重算！`;
+          }
+
+          updateScenario();
+          showToast(`每日明細彙整成功！共 ${sortedWeeks.length} 週，已更新 ${updatedDrugs} 項藥品`, 'success');
+        } catch (err) {
+          showToast('每日消耗 CSV 解析失敗，請確認檔案編碼為 UTF-8', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
     async function fetchNextWeekWeather() {
       const btn = document.getElementById('btn-fetch-weather');
       const badge = document.getElementById('weather-status-badge');
@@ -1376,6 +1582,21 @@
           }).filter(v => !isNaN(v));
         };
 
+        // 抓取預報起訖日期區間（如 12/21–12/27）
+        let dateRangeStr = '7 日';
+        const refEl = elements.find(e => ['平均溫度', 'T', '最高溫度', 'MaxT'].includes(e.ElementName || e.elementName)) || elements[0];
+        const refTimes = refEl?.Time || refEl?.time || [];
+        if (refTimes.length > 0) {
+          const fmtDate = (iso) => {
+            if (!iso) return '';
+            const m = String(iso).match(/(\d{4})-(\d{2})-(\d{2})/);
+            return m ? `${Number(m[2])}/${Number(m[3])}` : '';
+          };
+          const startD = fmtDate(refTimes[0].StartTime || refTimes[0].startTime);
+          const endD = fmtDate(refTimes[refTimes.length - 1].EndTime || refTimes[refTimes.length - 1].endTime || refTimes[refTimes.length - 1].StartTime || refTimes[refTimes.length - 1].startTime);
+          if (startD && endD) dateRangeStr = `${startD}–${endD}`;
+        }
+
         const avgTemps = getVals(['平均溫度', 'T'], ['Temperature', 'AverageTemperature', 'value']);
         const maxTemps = getVals(['最高溫度', 'MaxT'], ['MaxTemperature', 'Temperature', 'value']);
         const minTemps = getVals(['最低溫度', 'MinT'], ['MinTemperature', 'Temperature', 'value']);
@@ -1394,15 +1615,91 @@
 
         badge.classList.remove('hidden', 'bg-amber-50', 'text-amber-800', 'border-amber-200');
         badge.classList.add('bg-teal-50', 'text-teal-700', 'border-teal-200');
-        badge.textContent = `✅ 氣象署臺中市 7 日預報（${timeCount} 筆時段）：均溫 ${avgTemp.toFixed(1)}°C / 溫差 ${tempRange.toFixed(1)}°C / 溼度 ${Math.round(avgHumid)}%`;
+        badge.textContent = `✅ 氣象署臺中市預報（${dateRangeStr}，共 ${timeCount} 筆時段）：均溫 ${avgTemp.toFixed(1)}°C / 溫差 ${tempRange.toFixed(1)}°C / 溼度 ${Math.round(avgHumid)}%`;
 
         updateScenario();
-        showToast(`已更新氣象署臺中市未來 7 天預報（共 ${timeCount} 筆時段）！均溫 ${avgTemp.toFixed(1)}°C，溫差 ${tempRange.toFixed(1)}°C`, 'success');
+        showToast(`已更新氣象署臺中市 ${dateRangeStr} 預報（共 ${timeCount} 筆時段）！均溫 ${avgTemp.toFixed(1)}°C，溫差 ${tempRange.toFixed(1)}°C`, 'success');
       } catch (err) {
         badge.classList.remove('hidden', 'bg-teal-50', 'text-teal-700', 'border-teal-200');
         badge.classList.add('bg-amber-50', 'text-amber-800', 'border-amber-200');
         badge.textContent = '⚠️ 無法連線至氣象署 API（請確認金鑰正確，或下載 HTML 於本機瀏覽器開啟）';
         showToast('氣象署 API 讀取失敗，請確認 API Key 或網路連線', 'warning');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    }
+
+    // Fetch Taichung Station (467490) 6 Observation Factors from CWA O-A0003-001
+    async function fetchTaichungObsWeather() {
+      const btn = document.getElementById('btn-fetch-obs');
+      const badge = document.getElementById('obs-status-badge');
+      const keyInput = document.getElementById('cwa-api-key');
+      const apiKey = (keyInput.value || localStorage.getItem('cwa_api_key') || DEFAULT_CWA_API_KEY || '').trim();
+
+      if (!apiKey) {
+        badge.classList.remove('hidden', 'text-indigo-700', 'border-indigo-200');
+        badge.classList.add('text-amber-800', 'border-amber-300', 'bg-amber-50');
+        badge.textContent = '⚠️ 請先輸入 CWA API Key';
+        showToast('請先至 opendata.cwa.gov.tw 免費申請並貼上 API Key', 'warning');
+        keyInput.focus();
+        return;
+      }
+
+      if (keyInput.value.trim()) {
+        localStorage.setItem('cwa_api_key', apiKey);
+      }
+
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '⏳ 正在抓取臺中測站觀測資料...';
+
+      const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001?Authorization=${encodeURIComponent(apiKey)}&StationId=467490`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+
+        const stations = json?.records?.Station || [];
+        const st = stations.find(s => s.StationId === '467490') || stations[0];
+        if (!st) throw new Error('找不到臺中測站 (467490) 觀測資料');
+
+        const we = st.WeatherElement || {};
+        const obsTime = st.ObsTime?.DateTime ? String(st.ObsTime.DateTime).slice(5, 16).replace('T', ' ') : '最新觀測';
+
+        const parseVal = (v, fallback) => {
+          const n = parseFloat(v);
+          return (!isNaN(n) && n > -90) ? n : fallback;
+        };
+
+        const temp = parseVal(we.AirTemperature, 17.5);
+        const dailyHigh = parseVal(we.DailyExtreme?.DailyHigh?.TemperatureInfo?.AirTemperature, temp + 4);
+        const dailyLow = parseVal(we.DailyExtreme?.DailyLow?.TemperatureInfo?.AirTemperature, temp - 4);
+        const tempDiff = Math.max(0, dailyHigh - dailyLow);
+        const humid = parseVal(we.RelativeHumidity, 76);
+        const rain = parseVal(we.Now?.Precipitation, 0);
+        const pres = parseVal(we.AirPressure, 1018.5);
+        const sun = parseVal(we.SunshineDuration, 0);
+
+        document.getElementById('lag1-temp').value = temp.toFixed(1);
+        document.getElementById('lag1-diff').value = tempDiff.toFixed(1);
+        document.getElementById('lag1-humid').value = Math.round(humid);
+        document.getElementById('lag1-rain').value = rain.toFixed(1);
+        document.getElementById('lag1-pres').value = pres.toFixed(1);
+        document.getElementById('lag1-sun').value = sun.toFixed(1);
+
+        badge.classList.remove('hidden', 'text-amber-800', 'border-amber-300', 'bg-amber-50');
+        badge.classList.add('text-emerald-700', 'border-emerald-200', 'bg-emerald-50');
+        badge.textContent = `✅ 已更新臺中測站 (${obsTime})`;
+
+        updateScenario();
+        showToast(`已成功帶入臺中測站 (467490) 6 項觀測實績！`, 'success');
+      } catch (err) {
+        badge.classList.remove('hidden', 'text-emerald-700', 'border-emerald-200', 'bg-emerald-50');
+        badge.classList.add('text-amber-800', 'border-amber-300', 'bg-amber-50');
+        badge.textContent = '⚠️ 無法連線至觀測 API（請確認金鑰或於本機開啟）';
+        showToast('氣象署觀測 API 讀取失敗，請確認 API Key 或網路連線', 'warning');
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalText;
