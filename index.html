@@ -275,6 +275,25 @@
               <input type="number" id="lagSun" step="0.1" value="35.0" oninput="updateScenario()" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-indigo-200 bg-white font-mono text-xs font-bold text-navy" />
             </label>
           </div>
+          <!-- 氣象抓取歷史紀錄面板 -->
+          <div class="pt-3 border-t border-indigo-200/70 space-y-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="text-[11px] font-bold text-indigo-900">
+                🕒 氣象抓取歷史紀錄（共 <span id="weatherHistoryCount">0</span> 筆，自動隨備份/雲端保存）
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="exportWeatherHistoryCSV()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition">
+                  📥 匯出氣象歷史 CSV
+                </button>
+                <button onclick="clearWeatherHistory()" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 transition">
+                  清除紀錄
+                </button>
+              </div>
+            </div>
+            <div id="weatherHistoryList" class="max-h-36 overflow-y-auto space-y-1.5 pr-1 text-[11px]">
+              <div class="text-slate-400">尚無抓取紀錄，點擊上方氣象署按鈕後將自動留存</div>
+            </div>
+          </div>
         </div>
 
         <!-- 並用品項 / 合併藥碼維護面板 -->
@@ -623,8 +642,8 @@
     const STORAGE_KEY_SAVED_AT = 'pharmacy_dashboard_saved_at_v1';
     const STORAGE_KEY_IMPORT_META = 'pharmacy_dashboard_import_meta_v1';
     const STORAGE_KEY_GAS_URL = 'pharmacy_dashboard_gas_url_v1';
-
-    const MODEL_GROUP_LABELS = {
+    const STORAGE_KEY_WEATHER_HISTORY = 'pharmacy_dashboard_weather_history_v1';
+    const STORAGE_KEY_WEATHER_STATE = 'pharmacy_dashboard_weather_state_v1';
       Hybrid: 'Hybrid 混合模型',
       SMA3: 'SMA3 傳統3週均線',
       RF: 'RF 隨機森林',
@@ -662,6 +681,135 @@
     let MERGE_RULES = [...DEFAULT_MERGE_RULES];
     let isPreHoliday = false;
     let IMPORT_META = { daily: null, init: null };
+    let WEATHER_HISTORY = [];
+
+    function saveWeatherState() {
+      try {
+        const state = {
+          temp: document.getElementById('sliderTemp')?.value,
+          range: document.getElementById('sliderRange')?.value,
+          hum: document.getElementById('sliderHum')?.value,
+          lagTemp: document.getElementById('lagTemp')?.value,
+          lagRange: document.getElementById('lagRange')?.value,
+          lagHum: document.getElementById('lagHum')?.value,
+          lagRain: document.getElementById('lagRain')?.value,
+          lagPres: document.getElementById('lagPres')?.value,
+          lagSun: document.getElementById('lagSun')?.value,
+          weatherBadge: document.getElementById('weatherBadge')?.textContent,
+          obsBadge: document.getElementById('obsBadge')?.textContent
+        };
+        localStorage.setItem(STORAGE_KEY_WEATHER_STATE, JSON.stringify(state));
+      } catch (err) {
+        console.warn('weatherState 儲存失敗', err);
+      }
+    }
+
+    function loadWeatherState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_WEATHER_STATE);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        if (s.temp !== undefined) document.getElementById('sliderTemp').value = s.temp;
+        if (s.range !== undefined) document.getElementById('sliderRange').value = s.range;
+        if (s.hum !== undefined) document.getElementById('sliderHum').value = s.hum;
+        if (s.lagTemp !== undefined) document.getElementById('lagTemp').value = s.lagTemp;
+        if (s.lagRange !== undefined) document.getElementById('lagRange').value = s.lagRange;
+        if (s.lagHum !== undefined) document.getElementById('lagHum').value = s.lagHum;
+        if (s.lagRain !== undefined) document.getElementById('lagRain').value = s.lagRain;
+        if (s.lagPres !== undefined) document.getElementById('lagPres').value = s.lagPres;
+        if (s.lagSun !== undefined) document.getElementById('lagSun').value = s.lagSun;
+        if (s.weatherBadge) document.getElementById('weatherBadge').textContent = s.weatherBadge;
+        if (s.obsBadge) document.getElementById('obsBadge').textContent = s.obsBadge;
+      } catch (err) {
+        console.warn('weatherState 讀取失敗', err);
+      }
+    }
+
+    function saveWeatherHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY_WEATHER_HISTORY, JSON.stringify(WEATHER_HISTORY));
+      } catch (err) {
+        console.warn('weatherHistory 儲存失敗', err);
+      }
+      renderWeatherHistory();
+    }
+
+    function loadWeatherHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_WEATHER_HISTORY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) WEATHER_HISTORY = parsed;
+        }
+      } catch (err) {
+        console.warn('weatherHistory 讀取失敗', err);
+      }
+      renderWeatherHistory();
+    }
+
+    function addWeatherHistoryEntry(type, period, valuesObj) {
+      const entry = {
+        time: new Date().toLocaleString('zh-TW', { hour12: false }),
+        type,
+        period,
+        ...valuesObj
+      };
+      WEATHER_HISTORY.unshift(entry);
+      if (WEATHER_HISTORY.length > 200) WEATHER_HISTORY = WEATHER_HISTORY.slice(0, 200);
+      saveWeatherHistory();
+      saveWeatherState();
+    }
+
+    function renderWeatherHistory() {
+      const countEl = document.getElementById('weatherHistoryCount');
+      const listEl = document.getElementById('weatherHistoryList');
+      if (countEl) countEl.textContent = String(WEATHER_HISTORY.length);
+      if (!listEl) return;
+      if (!WEATHER_HISTORY.length) {
+        listEl.innerHTML = `<div class="text-slate-400">尚無抓取紀錄，點擊上方氣象署按鈕後將自動留存</div>`;
+        return;
+      }
+      listEl.innerHTML = WEATHER_HISTORY.map(item => `
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-indigo-100 rounded-lg px-2.5 py-1.5 text-slate-700">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold text-[10px]">${item.type}</span>
+            <span class="font-mono text-[10px] text-slate-500">${item.time}</span>
+            <span class="font-semibold text-navy">${item.period || ''}</span>
+          </div>
+          <div class="font-mono text-[10px] text-slate-600">
+            溫:${item.temp ?? '-'}°C｜差:${item.range ?? '-'}°C｜溼:${item.hum ?? '-'}%${item.rain !== undefined ? `｜雨:${item.rain}mm｜壓:${item.pres}hPa｜日:${item.sun}hr` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function exportWeatherHistoryCSV() {
+      if (!WEATHER_HISTORY.length) {
+        showToast('目前尚無氣象歷史紀錄可匯出', 'warn');
+        return;
+      }
+      const header = ['紀錄時間', '資料類型', '區間/觀測時間', '氣溫(°C)', '極端溫差(°C)', '相對溼度(%)', '降水量(mm)', '測站氣壓(hPa)', '日照時數(hr)'];
+      const rows = WEATHER_HISTORY.map(r => [
+        `"${r.time}"`,
+        `"${r.type}"`,
+        `"${r.period || ''}"`,
+        r.temp ?? '',
+        r.range ?? '',
+        r.hum ?? '',
+        r.rain ?? '',
+        r.pres ?? '',
+        r.sun ?? ''
+      ].join(','));
+      downloadBlob([header.join(','), ...rows].join('\n'), `氣象抓取歷史紀錄_${new Date().toISOString().slice(0, 10)}.csv`);
+      showToast('已匯出氣象歷史紀錄 CSV');
+    }
+
+    function clearWeatherHistory() {
+      if (!WEATHER_HISTORY.length) return;
+      WEATHER_HISTORY = [];
+      saveWeatherHistory();
+      showToast('已清除氣象歷史紀錄');
+    }
 
     function saveDrugsToStorage() {
       try {
@@ -745,11 +893,15 @@
 
     function exportBackupJSON() {
       const payload = {
-        version: 2,
+        version: 3,
         savedAt: new Date().toISOString(),
         drugs: CORE_DRUGS,
         mergeRules: MERGE_RULES,
-        importMeta: IMPORT_META
+        importMeta: IMPORT_META,
+        weatherHistory: WEATHER_HISTORY,
+        weatherState: (() => {
+          try { return JSON.parse(localStorage.getItem(STORAGE_KEY_WEATHER_STATE) || 'null'); } catch { return null; }
+        })()
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
@@ -782,6 +934,14 @@
           if (parsed.importMeta && typeof parsed.importMeta === 'object') {
             IMPORT_META = { daily: parsed.importMeta.daily || null, init: parsed.importMeta.init || null };
             saveImportMeta();
+          }
+          if (Array.isArray(parsed.weatherHistory)) {
+            WEATHER_HISTORY = parsed.weatherHistory;
+            saveWeatherHistory();
+          }
+          if (parsed.weatherState && typeof parsed.weatherState === 'object') {
+            localStorage.setItem(STORAGE_KEY_WEATHER_STATE, JSON.stringify(parsed.weatherState));
+            loadWeatherState();
           }
           updateScenario();
           showToast(`已成功還原 ${CORE_DRUGS.length} 項藥品備份資料`);
@@ -823,6 +983,8 @@
       }
       loadDrugsFromStorage();
       loadImportMeta();
+      loadWeatherHistory();
+      loadWeatherState();
       const savedGasUrl = localStorage.getItem(STORAGE_KEY_GAS_URL);
       if (savedGasUrl) {
         const gasEl = document.getElementById('gasUrlInput');
@@ -857,11 +1019,15 @@
         return;
       }
       const payload = {
-        version: 2,
+        version: 3,
         savedAt: new Date().toISOString(),
         drugs: CORE_DRUGS,
         mergeRules: MERGE_RULES,
-        importMeta: IMPORT_META
+        importMeta: IMPORT_META,
+        weatherHistory: WEATHER_HISTORY,
+        weatherState: (() => {
+          try { return JSON.parse(localStorage.getItem(STORAGE_KEY_WEATHER_STATE) || 'null'); } catch { return null; }
+        })()
       };
       try {
         showToast('正在儲存資料到 Google 試算表雲端...', 'warn');
@@ -907,6 +1073,14 @@
         if (parsed.importMeta && typeof parsed.importMeta === 'object') {
           IMPORT_META = { daily: parsed.importMeta.daily || null, init: parsed.importMeta.init || null };
           saveImportMeta();
+        }
+        if (Array.isArray(parsed.weatherHistory)) {
+          WEATHER_HISTORY = parsed.weatherHistory;
+          saveWeatherHistory();
+        }
+        if (parsed.weatherState && typeof parsed.weatherState === 'object') {
+          localStorage.setItem(STORAGE_KEY_WEATHER_STATE, JSON.stringify(parsed.weatherState));
+          loadWeatherState();
         }
         updateScenario();
         showToast(`✅ 已從雲端同步 ${CORE_DRUGS.length} 項藥品最新分析結果！`);
@@ -1092,6 +1266,11 @@
         const dateRangeText = (firstDate && lastDate) ? `${firstDate}–${lastDate}，` : '';
         document.getElementById('weatherBadge').textContent =
           `✅ 氣象署臺中市預報（${dateRangeText}共 ${temps.length} 筆時段）：均溫 ${avgTemp.toFixed(1)}°C / 溫差 ${rangeT.toFixed(1)}°C / 溼度 ${Math.round(avgHum)}%`;
+        addWeatherHistoryEntry('7日預報', `${firstDate}–${lastDate}`, {
+          temp: avgTemp.toFixed(1),
+          range: rangeT.toFixed(1),
+          hum: Math.round(avgHum)
+        });
         updateScenario();
         showToast(`已成功抓取臺中市 7 日預報（${temps.length} 筆時段）`);
       } catch (err) {
@@ -1132,6 +1311,14 @@
         if (!isNaN(sun) && sun >= 0) document.getElementById('lagSun').value = sun.toFixed(1);
 
         document.getElementById('obsBadge').textContent = `✅ 已更新臺中測站即時觀測 (${obsTime})`;
+        addWeatherHistoryEntry('即時觀測', obsTime, {
+          temp: document.getElementById('lagTemp').value,
+          range: document.getElementById('lagRange').value,
+          hum: document.getElementById('lagHum').value,
+          rain: document.getElementById('lagRain').value,
+          pres: document.getElementById('lagPres').value,
+          sun: document.getElementById('lagSun').value
+        });
         updateScenario();
         showToast('已帶入臺中測站 467490 最新觀測數值');
       } catch (err) {
@@ -1187,6 +1374,14 @@
         if (suns.length) document.getElementById('lagSun').value = suns.reduce((a, b) => a + b, 0).toFixed(1);
 
         document.getElementById('obsBadge').textContent = `✅ 已更新上週歷史統計 (${fmt(lastMon)} ~ ${fmt(lastSun)})`;
+        addWeatherHistoryEntry('上週統計', `${fmt(lastMon)} ~ ${fmt(lastSun)}`, {
+          temp: document.getElementById('lagTemp').value,
+          range: document.getElementById('lagRange').value,
+          hum: document.getElementById('lagHum').value,
+          rain: document.getElementById('lagRain').value,
+          pres: document.getElementById('lagPres').value,
+          sun: document.getElementById('lagSun').value
+        });
         updateScenario();
         showToast('已成功計算上週 7 日歷史氣象統計');
       } catch (err) {
@@ -1251,6 +1446,7 @@
       document.getElementById('kpiShortage').textContent = `${shortageCount} 項`;
       document.getElementById('kpiLowRem').textContent = `${lowRemCount} 項`;
 
+      saveWeatherState();
       renderTable();
     }
 
