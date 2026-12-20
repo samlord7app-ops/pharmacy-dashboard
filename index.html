@@ -118,7 +118,7 @@
           <div class="bg-teal-50/60 rounded-xl p-3.5 border border-teal-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div class="text-xs font-bold text-teal-900">2. 匯入「每日藥品消耗量」Excel / CSV（自動按週彙整）</div>
-              <div class="text-[11px] text-teal-700 mt-0.5">支援：消耗日期skey、藥品5碼、消耗數量、使用劑量單位</div>
+              <div class="text-[11px] text-teal-700 mt-0.5">支援：消耗日期skey、藥品5碼、消耗數量、使用劑量單位（自動納入新藥碼）</div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <button onclick="downloadDailyTemplate()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-teal-300 text-teal-800 hover:bg-teal-50 transition">
@@ -285,11 +285,12 @@
             <input type="text" id="searchInput" oninput="renderTable()" placeholder="搜尋藥品代碼或名稱..."
               class="w-56 px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-navy" />
             <select id="filterGroup" onchange="renderTable()" class="px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white">
-              <option value="ALL">所有群組分類</option>
-              <option value="Q1 高消耗×高敏感">Q1 高消耗×高敏感</option>
-              <option value="Q2 高消耗×低敏感">Q2 高消耗×低敏感</option>
-              <option value="Q3 低消耗×高敏感">Q3 低消耗×高敏感</option>
-              <option value="Q4 低消耗×低敏感">Q4 低消耗×低敏感</option>
+              <option value="ALL">所有最佳預測模型分組</option>
+              <option value="Hybrid">Hybrid 混合模型</option>
+              <option value="SMA3">SMA3 傳統3週均線</option>
+              <option value="RF">RF 隨機森林</option>
+              <option value="Poly">Poly 多項式迴歸</option>
+              <option value="OLS">OLS 複線性迴歸</option>
             </select>
             <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 ml-1 cursor-pointer">
               <input type="checkbox" id="filterShortageOnly" onchange="renderTable()" class="accent-rose-600 rounded" />
@@ -311,7 +312,7 @@
             <thead>
               <tr class="bg-slate-100 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
                 <th class="py-3 px-3">狀態</th>
-                <th class="py-3 px-3">藥品資訊 / 模型 / 叫藥單位</th>
+                <th class="py-3 px-3">藥品資訊 / 最佳模型分組 / 變數因子</th>
                 <th class="py-3 px-3 text-right">預估下週用量 (ŷ)</th>
                 <th class="py-3 px-3 text-right">動態安全庫存 (Z×σ)</th>
                 <th class="py-3 px-3 text-right">所需藥量 (ŷ+Z×σ)</th>
@@ -327,17 +328,68 @@
       </section>
     </div>
 
-    <!-- 頁籤二：模型說明 -->
-    <div id="tab-guide" class="hidden space-y-4">
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 text-sm text-slate-700">
+    <!-- 頁籤二：模型說明與欄位規格 -->
+    <div id="tab-guide" class="hidden space-y-6">
+      <!-- 五大最佳預測模型說明表 -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+        <h2 class="text-lg font-extrabold text-navy">五大最佳預測模型分組：變數因子與算法說明</h2>
+        <p class="text-xs text-slate-500">依據 88 項滿週期藥品於擴張滾動視窗回測之最小 RMSE 選出最佳模型分組，系統針對各群組顯示對應模型標籤、輸入變數因子與演算法公式。</p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-navy text-white text-[11px] font-bold">
+                <th class="py-2.5 px-3">模型分組</th>
+                <th class="py-2.5 px-3 text-center">實證藥品項數</th>
+                <th class="py-2.5 px-3">主要變數因子 (Features)</th>
+                <th class="py-2.5 px-3">演算法與核心公式說明</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 text-slate-700">
+              <tr class="hover:bg-slate-50">
+                <td class="py-3 px-3 font-bold text-indigo-700 whitespace-nowrap">Hybrid 混合模型</td>
+                <td class="py-3 px-3 text-center font-mono font-bold">51 項</td>
+                <td class="py-3 px-3">本週預報（均溫、週極端溫差、溼度）、上週遞延氣象（Lag-1 共 6 因子）、本週開診天數、連假前虛擬變數、<code>Y(t-1)~Y(t-3)</code></td>
+                <td class="py-3 px-3">結合 <strong>OLS/多項式線性基準</strong> 與 <strong>機器學習殘差修正（Random Forest / Ridge）</strong>：<br><code class="text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">ŷ = α·ŷ_Linear + (1-α)·ŷ_ML</code></td>
+              </tr>
+              <tr class="hover:bg-slate-50">
+                <td class="py-3 px-3 font-bold text-slate-700 whitespace-nowrap">SMA3 傳統3週均線</td>
+                <td class="py-3 px-3 text-center font-mono font-bold">20 項</td>
+                <td class="py-3 px-3">近 3 週實際消耗量 <code>Y(t-1)</code>、<code>Y(t-2)</code>、<code>Y(t-3)</code></td>
+                <td class="py-3 px-3">取最近 3 週消耗量之簡單算術平均，適合氣候低敏感且需求平穩藥品：<br><code class="text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">ŷ = [Y(t-1) + Y(t-2) + Y(t-3)] / 3</code></td>
+              </tr>
+              <tr class="hover:bg-slate-50">
+                <td class="py-3 px-3 font-bold text-teal-700 whitespace-nowrap">RF 隨機森林</td>
+                <td class="py-3 px-3 text-center font-mono font-bold">11 項</td>
+                <td class="py-3 px-3">上週降水量、測站氣壓、上週氣溫、極端溫差、日照時數、開診天數、連假變數、<code>Y(t-1)</code></td>
+                <td class="py-3 px-3">以多棵決策樹進行非線性集成預測（Bagging），捕捉極端天氣與急症脈衝交互作用：<br><code class="text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">ŷ = (1/B) Σ Tree_b(X)</code></td>
+              </tr>
+              <tr class="hover:bg-slate-50">
+                <td class="py-3 px-3 font-bold text-amber-700 whitespace-nowrap">Poly 多項式迴歸</td>
+                <td class="py-3 px-3 text-center font-mono font-bold">5 項</td>
+                <td class="py-3 px-3">上週極端溫差、相對溼度、氣溫及其二次項與交互項</td>
+                <td class="py-3 px-3">將氣象因子進行二階展開，擬合 U 型或曲線型用藥反應：<br><code class="text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">ŷ = β0 + Σ βi·Xi + Σ βii·Xi² + Σ βij·Xi·Xj</code></td>
+              </tr>
+              <tr class="hover:bg-slate-50">
+                <td class="py-3 px-3 font-bold text-sky-700 whitespace-nowrap">OLS 複線性迴歸</td>
+                <td class="py-3 px-3 text-center font-mono font-bold">1 項</td>
+                <td class="py-3 px-3">本週開診天數、基準均線、氣溫/溼度線性項</td>
+                <td class="py-3 px-3">最小平方法估計線性係數，計算簡單且具高度可解釋性：<br><code class="text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">ŷ = β0 + β1·Days + β2·Temp + ...</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 資料匯入與 API 說明 -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-6 space-y-3 text-sm text-slate-700">
         <h2 class="text-lg font-extrabold text-navy">資料匯入與氣象 API 設定說明</h2>
         <ul class="list-disc pl-5 space-y-2">
           <li><strong>CWA API Key 設定</strong>：將中央氣象署授權金鑰貼入上方輸入框並點擊抓取，系統會自動透過瀏覽器 <code>localStorage</code> 記住，下次開啟免重輸。發布到公開 GitHub Pages 前請確認程式碼中 <code>DEFAULT_CWA_API_KEY</code> 保持空白。</li>
           <li><strong>藥品基準量 Excel / CSV 匯入</strong>：以標準欄位 <code>藥碼</code>、<code>藥名</code>、<code>安全存量</code>、<code>基準量</code>、<code>三月平均消耗量</code>、<code>上月平均消耗量</code>、<code>庫存量</code> 為準，支援 <code>.xls / .xlsx / .csv</code> 直接上傳。</li>
-          <li><strong>每日藥品消耗量 Excel / CSV 匯入</strong>：可直接上傳醫院原始報表（<code>.xlsx</code> 或 <code>.csv</code>），系統自動辨識 <code>消耗日期skey</code>（如 <code>20260801</code> 或 <code>20,260,801</code>）、<code>藥品5碼</code>、<code>消耗數量</code> 與 <code>使用劑量單位</code>，並自動依週（週一至週日）加總更新近 3 週實績。</li>
-          <li><strong>叫藥單位（使用劑量單位）</strong>：匯入後將自動顯示於表格數值後方及藥品標籤上，並同步寫入匯出之缺藥請購清單 CSV 中。</li>
+          <li><strong>每日藥品消耗量 Excel / CSV 匯入</strong>：自動辨識 <code>消耗日期skey</code>、<code>藥品5碼</code>、<code>消耗數量</code> 與 <code>使用劑量單位</code>，已排除含「日期 / skey」欄位避免誤判，並自動將新藥碼納入監控清單。</li>
+          <li><strong>動態安全庫存與補貨公式</strong>：<code>所需藥量 = ŷ + Z × σ</code>，<code>預估缺口 = 所需藥量 − 藥品基準量</code>，<code>預估下週剩餘量 = 今日初始值 − ŷ</code>。</li>
         </ul>
-      </div>
+      </section>
     </div>
   </main>
 
@@ -348,6 +400,22 @@
     const DEFAULT_CWA_API_KEY = '';
     let isPreHoliday = false;
 
+    const MODEL_GROUP_LABELS = {
+      Hybrid: 'Hybrid 混合模型',
+      SMA3: 'SMA3 傳統3週均線',
+      RF: 'RF 隨機森林',
+      Poly: 'Poly 多項式迴歸',
+      OLS: 'OLS 複線性迴歸'
+    };
+
+    const MODEL_BADGE_CLASSES = {
+      Hybrid: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+      SMA3: 'bg-slate-200 text-slate-700 border-slate-300',
+      RF: 'bg-teal-100 text-teal-800 border-teal-200',
+      Poly: 'bg-amber-100 text-amber-800 border-amber-200',
+      OLS: 'bg-sky-100 text-sky-800 border-sky-200'
+    };
+
     // 並用品項 / 合併藥碼對照表（支援瀏覽器 localStorage 記憶）
     const DEFAULT_MERGE_RULES = [
       { subCode: 'EPI01', mainCode: 'EPI02', factor: 1, note: '同成分換牌併用示範' },
@@ -355,18 +423,18 @@
     ];
     let MERGE_RULES = [];
 
-    // 內建代表性示範藥品資料（匯入真實 CSV/Excel 後將自動對齊並更新數值與單位）
+    // 內建代表性示範藥品資料（group 全面改依最佳預測模型分類；匯入 Excel 後將自動擴充新藥碼）
     const CORE_DRUGS = [
-      { code: 'TAP03', name: 'Tapimycin inj 2.25Gm', unit: 'VIAL', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 開診天數, Y(t-1)', baseMean: 3454, sigma: 320, stockBase: 4100, initialStock: 3900, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 55, rangeCoef: 12, humCoef: 4, y1: 3420, y2: 3500, y3: 3390, rampNote: '高敏感抗生素' },
-      { code: 'DP380', name: 'Promostan inj 20mcg', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 溫差, Y(t-1)', baseMean: 208, sigma: 35, stockBase: 260, initialStock: 230, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -8, rangeCoef: 3.5, humCoef: 0.5, y1: 215, y2: 200, y3: 205, rampNote: '低溫需求上升' },
-      { code: 'EPI02', name: 'Epinephrine inj 1mg-VPP', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'RF', modelVars: '上週降水量, 氣壓, Y(t-1)', baseMean: 454, sigma: 62, stockBase: 550, initialStock: 510, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -4, rangeCoef: 2, humCoef: -1.5, y1: 460, y2: 445, y3: 450, rampNote: '急救常用' },
-      { code: 'TAZ01', name: 'Tazocin inj 2Gm/250mg', unit: 'VIAL', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 溼度, Y(t-1)', baseMean: 2885, sigma: 290, stockBase: 3300, initialStock: 3150, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 42, rangeCoef: 10, humCoef: 3, y1: 2860, y2: 2910, y3: 2840, rampNote: '常備廣效抗生素' },
-      { code: 'NOR02', name: 'Norepinephrine inj 4mg/4mL', unit: 'AMP', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '測站氣壓, 開診天數, Y(t-1)', baseMean: 1196, sigma: 145, stockBase: 1400, initialStock: 1280, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -10, rangeCoef: 5, humCoef: 1, y1: 1210, y2: 1180, y3: 1190, rampNote: 'ICU 高周轉' },
-      { code: 'HIR02', name: 'Hiros S.R.M. cap 5/120mg', unit: 'CAP', group: 'Q1 高消耗×高敏感', model: 'Poly', modelVars: '上週極端溫差, 溼度', baseMean: 1878, sigma: 210, stockBase: 2200, initialStock: 2050, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -18, rangeCoef: 28, humCoef: 4, y1: 1920, y2: 1850, y3: 1860, rampNote: '過敏性鼻炎敏感' },
-      { code: 'ACE05', name: 'Acetaminophen tab 500mg', unit: 'TAB', group: 'Q2 高消耗×低敏感', model: 'SMA3', modelVars: 'Y(t-1), Y(t-2), Y(t-3)', baseMean: 5200, sigma: 380, stockBase: 6000, initialStock: 5800, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -5, rangeCoef: 4, humCoef: 0, y1: 5250, y2: 5180, y3: 5150, rampNote: '連假前提前領藥' },
-      { code: 'AC960', name: 'Cefadroxil cap 500mg', unit: 'CAP', group: 'Q2 高消耗×低敏感', model: 'Hybrid', modelVars: '開診天數, 連假虛擬變數', baseMean: 980, sigma: 110, stockBase: 1200, initialStock: 1100, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 6, rangeCoef: 2, humCoef: 1, y1: 990, y2: 960, y3: 985, rampNote: '' },
-      { code: 'ZCO01', name: 'Zcough soft cap 100mg', unit: 'CAP', group: 'Q3 低消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 極端溫差', baseMean: 420, sigma: 65, stockBase: 500, initialStock: 430, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -14, rangeCoef: 9, humCoef: 2, y1: 440, y2: 410, y3: 405, rampNote: '寒流鎮咳需求增' },
-      { code: 'AM430', name: 'Mepem inj 0.25Gm', unit: 'VIAL', group: 'Q4 低消耗×低敏感', model: 'OLS', modelVars: '開診天數, 基準均線', baseMean: 185, sigma: 28, stockBase: 250, initialStock: 240, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 2, rangeCoef: 1, humCoef: 0.5, y1: 180, y2: 190, y3: 185, rampNote: '' }
+      { code: 'TAP03', name: 'Tapimycin inj 2.25Gm', unit: 'VIAL', group: 'Hybrid', model: 'Hybrid', modelVars: '上週氣溫, 開診天數, Y(t-1)', baseMean: 3454, sigma: 320, stockBase: 4100, initialStock: 3900, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 55, rangeCoef: 12, humCoef: 4, y1: 3420, y2: 3500, y3: 3390, rampNote: '高敏感抗生素' },
+      { code: 'DP380', name: 'Promostan inj 20mcg', unit: 'AMP', group: 'Hybrid', model: 'Hybrid', modelVars: '上週氣溫, 溫差, Y(t-1)', baseMean: 208, sigma: 35, stockBase: 260, initialStock: 230, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -8, rangeCoef: 3.5, humCoef: 0.5, y1: 215, y2: 200, y3: 205, rampNote: '低溫需求上升' },
+      { code: 'EPI02', name: 'Epinephrine inj 1mg-VPP', unit: 'AMP', group: 'RF', model: 'RF', modelVars: '上週降水量, 氣壓, Y(t-1)', baseMean: 454, sigma: 62, stockBase: 550, initialStock: 510, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -4, rangeCoef: 2, humCoef: -1.5, y1: 460, y2: 445, y3: 450, rampNote: '急救常用' },
+      { code: 'TAZ01', name: 'Tazocin inj 2Gm/250mg', unit: 'VIAL', group: 'Hybrid', model: 'Hybrid', modelVars: '上週氣溫, 溼度, Y(t-1)', baseMean: 2885, sigma: 290, stockBase: 3300, initialStock: 3150, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 42, rangeCoef: 10, humCoef: 3, y1: 2860, y2: 2910, y3: 2840, rampNote: '常備廣效抗生素' },
+      { code: 'NOR02', name: 'Norepinephrine inj 4mg/4mL', unit: 'AMP', group: 'Hybrid', model: 'Hybrid', modelVars: '測站氣壓, 開診天數, Y(t-1)', baseMean: 1196, sigma: 145, stockBase: 1400, initialStock: 1280, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -10, rangeCoef: 5, humCoef: 1, y1: 1210, y2: 1180, y3: 1190, rampNote: 'ICU 高周轉' },
+      { code: 'HIR02', name: 'Hiros S.R.M. cap 5/120mg', unit: 'CAP', group: 'Poly', model: 'Poly', modelVars: '上週極端溫差, 溼度, 二次項', baseMean: 1878, sigma: 210, stockBase: 2200, initialStock: 2050, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -18, rangeCoef: 28, humCoef: 4, y1: 1920, y2: 1850, y3: 1860, rampNote: '過敏性鼻炎敏感' },
+      { code: 'ACE05', name: 'Acetaminophen tab 500mg', unit: 'TAB', group: 'SMA3', model: 'SMA3', modelVars: 'Y(t-1), Y(t-2), Y(t-3)', baseMean: 5200, sigma: 380, stockBase: 6000, initialStock: 5800, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -5, rangeCoef: 4, humCoef: 0, y1: 5250, y2: 5180, y3: 5150, rampNote: '連假前提前領藥' },
+      { code: 'AC960', name: 'Cefadroxil cap 500mg', unit: 'CAP', group: 'Hybrid', model: 'Hybrid', modelVars: '開診天數, 連假虛擬變數', baseMean: 980, sigma: 110, stockBase: 1200, initialStock: 1100, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 6, rangeCoef: 2, humCoef: 1, y1: 990, y2: 960, y3: 985, rampNote: '' },
+      { code: 'ZCO01', name: 'Zcough soft cap 100mg', unit: 'CAP', group: 'Hybrid', model: 'Hybrid', modelVars: '上週氣溫, 極端溫差, 連假變數', baseMean: 420, sigma: 65, stockBase: 500, initialStock: 430, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: -14, rangeCoef: 9, humCoef: 2, y1: 440, y2: 410, y3: 405, rampNote: '寒流鎮咳需求增' },
+      { code: 'AM430', name: 'Mepem inj 0.25Gm', unit: 'VIAL', group: 'OLS', model: 'OLS', modelVars: '開診天數, 基準均線', baseMean: 185, sigma: 28, stockBase: 250, initialStock: 240, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 2, rangeCoef: 1, humCoef: 0.5, y1: 180, y2: 190, y3: 185, rampNote: '' }
     ];
 
     // =========================================================================
@@ -386,6 +454,16 @@
       renderMergeRules();
       updateScenario();
     });
+
+    function showToast(msg, type = 'success') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 max-w-sm rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all duration-300 ${
+        type === 'error' ? 'bg-rose-600' : type === 'warn' ? 'bg-amber-600' : 'bg-teal-700'
+      }`;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3500);
+    }
 
     function saveMergeRules() {
       localStorage.setItem('drug_merge_rules', JSON.stringify(MERGE_RULES));
@@ -732,7 +810,7 @@
 
       const filtered = computedRows.filter(r => {
         if (q && !r.code.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q)) return false;
-        if (grp !== 'ALL' && r.group !== grp) return false;
+        if (grp !== 'ALL' && r.model !== grp) return false;
         if (onlyShort && !r.isShortage) return false;
         return true;
       });
@@ -743,7 +821,8 @@
         const statusBadge = r.isShortage
           ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">缺藥預警</span>`
           : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">庫存安全</span>`;
-        const modelBadgeClass = r.model === 'Hybrid' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-700';
+        const modelBadgeClass = MODEL_BADGE_CLASSES[r.model] || 'bg-slate-200 text-slate-700 border-slate-300';
+        const groupLabel = MODEL_GROUP_LABELS[r.model] || r.group;
 
         const remDisplay = r.isLowRemaining
           ? `<span class="text-amber-700 font-bold">${r.remainingStock.toLocaleString()}</span>`
@@ -761,12 +840,11 @@
             <td class="py-3 px-3">
               <div class="font-bold text-navy flex items-center gap-1.5 flex-wrap">
                 <span>${r.code}</span>
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${modelBadgeClass}">${r.model}</span>
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600">${r.group}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${modelBadgeClass}">${groupLabel}</span>
                 ${r.unit ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">${r.unit}</span>` : ''}
               </div>
               <div class="text-[11px] text-slate-500 mt-0.5">${r.name}</div>
-              <div class="text-[10px] text-slate-400 mt-0.5">變數：${r.modelVars}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">變數因子：${r.modelVars}</div>
             </td>
             <td class="py-3 px-3 text-right font-mono font-medium text-slate-700">${r.yHat.toLocaleString()}${unitTag}</td>
             <td class="py-3 px-3 text-right font-mono text-teal-700">+${r.safetyStock.toLocaleString()}${unitTag}</td>
@@ -864,7 +942,6 @@
           return;
         }
 
-        // 以「藥碼、藥名、安全存量、基準量、三月平均消耗量、上月平均消耗量、庫存量」為準
         const headers = rows[0].map(h => String(h || '').replace(/"/g, '').trim());
         const findCol = (exact, fallbacks = []) => {
           const exactIdx = headers.findIndex(h => h === exact);
@@ -885,7 +962,6 @@
           return;
         }
 
-        // 先歸零即將被更新藥品的合併累加暫存
         const aggMap = {};
         let count = 0;
         const parseNum = (v) => parseFloat(String(v ?? '').replace(/,/g, '').trim());
@@ -901,10 +977,9 @@
           if (!drug) continue;
 
           if (!aggMap[targetCode]) {
-            aggMap[targetCode] = { stockBase: 0, safetyOverride: 0, initialStock: 0, hasBase: false, hasSafe: false, hasStock: false, avg3m: 0, avg1m: 0, hasAvg3: false, hasAvg1: false, mergedSubs: [] };
+            aggMap[targetCode] = { stockBase: 0, safetyOverride: 0, initialStock: 0, hasBase: false, hasSafe: false, hasStock: false, avg3m: 0, avg1m: 0, hasAvg3: false, hasAvg1: false };
           }
           const agg = aggMap[targetCode];
-          if (isMerged) agg.mergedSubs.push(rawCode);
 
           if (!isMerged && nameIdx !== -1 && cols[nameIdx] !== undefined && String(cols[nameIdx]).trim() !== '') {
             drug.name = String(cols[nameIdx]).replace(/"/g, '').trim();
@@ -964,7 +1039,7 @@
         const headers = rows[0].map(h => String(h || '').replace(/"/g, '').trim());
         const dateIdx = headers.findIndex(h => h.includes('日期') || h.toLowerCase().includes('skey') || h.toLowerCase().includes('date'));
         const codeIdx = headers.findIndex(h => h.includes('藥品5碼') || h.includes('藥碼') || h.includes('代碼') || h.includes('5碼') || h.toLowerCase() === 'code');
-        // 修正 Bug：明確排除含有「日期 / skey / date」的欄位，避免把 20260801 誤判為消耗數量
+        // 明確排除含「日期 / skey / date」欄位，避免誤判 20260801 為消耗數量
         const qtyIdx = headers.findIndex(h =>
           !h.includes('日期') &&
           !h.toLowerCase().includes('skey') &&
@@ -983,6 +1058,7 @@
         const weeklyMap = {};
         const allWeeksSet = new Set();
         let validRows = 0;
+        let newDrugCount = 0;
 
         for (let i = 1; i < rows.length; i++) {
           const cols = rows[i];
@@ -991,13 +1067,38 @@
           const rawCode = String(cols[codeIdx] || '').replace(/"/g, '').trim();
           const { targetCode, factor, isMerged } = resolveDrugMerge(rawCode);
           const qty = parseFloat(String(cols[qtyIdx] || '0').replace(/,/g, ''));
-          if (!weekKey || !targetCode || !(targetCode in drugMap) || isNaN(qty) || qty < 0) continue;
+          if (!weekKey || !targetCode || isNaN(qty) || qty < 0) continue;
 
-          if (!isMerged && unitIdx !== -1 && cols[unitIdx]) {
-            const unitStr = String(cols[unitIdx]).replace(/"/g, '').trim();
-            if (unitStr) {
-              CORE_DRUGS[drugMap[targetCode]].unit = unitStr;
-            }
+          const unitStr = (unitIdx !== -1 && cols[unitIdx]) ? String(cols[unitIdx]).replace(/"/g, '').trim() : '';
+
+          // 若清單尚無此藥碼，自動新增並預設歸入 SMA3 傳統3週均線
+          if (!(targetCode in drugMap)) {
+            drugMap[targetCode] = CORE_DRUGS.length;
+            CORE_DRUGS.push({
+              code: targetCode,
+              name: targetCode,
+              unit: unitStr,
+              group: 'SMA3',
+              model: 'SMA3',
+              modelVars: 'Y(t-1), Y(t-2), Y(t-3)',
+              baseMean: 0,
+              sigma: 50,
+              stockBase: 0,
+              initialStock: 0,
+              safetyOverride: null,
+              avg3m: null,
+              avg1m: null,
+              tempCoef: 0,
+              rangeCoef: 0,
+              humCoef: 0,
+              y1: 0,
+              y2: 0,
+              y3: 0,
+              rampNote: '匯入自動新增'
+            });
+            newDrugCount++;
+          } else if (!isMerged && unitStr) {
+            CORE_DRUGS[drugMap[targetCode]].unit = unitStr;
           }
 
           if (!weeklyMap[targetCode]) weeklyMap[targetCode] = {};
@@ -1017,73 +1118,7 @@
         });
 
         updateScenario();
-        showToast(`已彙整 ${validRows} 筆明細（共 ${sortedWeeks.length} 週，含併用歸戶）`);
-        e.target.value = '';
-      };
-      reader.readAsArrayBuffer(file);
-    }
-
-    function handleImportDailyFile(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const data = new Uint8Array(ev.target.result);
-        const workbook = XLSX.read(data, { type: 'array' });
-        const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true });
-        if (!rows.length) return;
-
-        const headers = rows[0].map(h => String(h || '').replace(/"/g, '').trim());
-        const dateIdx = headers.findIndex(h => h.includes('日期') || h.toLowerCase().includes('skey') || h.toLowerCase().includes('date'));
-        const codeIdx = headers.findIndex(h => h.includes('藥品5碼') || h.includes('代碼') || h.includes('5碼') || h.toLowerCase() === 'code');
-        const qtyIdx = headers.findIndex(h => h.includes('消耗數量') || h.includes('消耗') || h.includes('數量') || h.includes('用量') || h.toLowerCase().includes('qty') || h.toLowerCase().includes('amount'));
-        const unitIdx = headers.findIndex(h => h.includes('使用劑量單位') || h.includes('劑量單位') || h.includes('單位') || h.toLowerCase().includes('unit'));
-
-        if (dateIdx === -1 || codeIdx === -1 || qtyIdx === -1) {
-          showToast('找不到「消耗日期skey」、「藥品5碼」或「消耗數量」欄位', 'error');
-          return;
-        }
-
-        const drugMap = {};
-        CORE_DRUGS.forEach((d, i) => { drugMap[d.code] = i; });
-        const weeklyMap = {};
-        const allWeeksSet = new Set();
-        let validRows = 0;
-
-        for (let i = 1; i < rows.length; i++) {
-          const cols = rows[i];
-          if (!cols) continue;
-          const weekKey = getWeekStartKey(cols[dateIdx]);
-          const codeKey = String(cols[codeIdx] || '').replace(/"/g, '').trim();
-          const qty = parseFloat(String(cols[qtyIdx] || '0').replace(/,/g, ''));
-          if (!weekKey || !codeKey || !(codeKey in drugMap) || isNaN(qty) || qty < 0) continue;
-
-          if (unitIdx !== -1 && cols[unitIdx]) {
-            const unitStr = String(cols[unitIdx]).replace(/"/g, '').trim();
-            if (unitStr) {
-              CORE_DRUGS[drugMap[codeKey]].unit = unitStr;
-            }
-          }
-
-          if (!weeklyMap[codeKey]) weeklyMap[codeKey] = {};
-          weeklyMap[codeKey][weekKey] = (weeklyMap[codeKey][weekKey] || 0) + qty;
-          allWeeksSet.add(weekKey);
-          validRows++;
-        }
-
-        const sortedWeeks = Array.from(allWeeksSet).sort();
-        const last3 = sortedWeeks.slice(-3);
-        Object.keys(weeklyMap).forEach(code => {
-          const d = CORE_DRUGS[drugMap[code]];
-          const wObj = weeklyMap[code];
-          if (last3.length >= 1) d.y1 = Math.round(wObj[last3[last3.length - 1]] || d.y1);
-          if (last3.length >= 2) d.y2 = Math.round(wObj[last3[last3.length - 2]] || d.y2);
-          if (last3.length >= 3) d.y3 = Math.round(wObj[last3[last3.length - 3]] || d.y3);
-        });
-
-        updateScenario();
-        showToast(`已彙整 ${validRows} 筆明細（共 ${sortedWeeks.length} 週）並更新劑量單位`);
+        showToast(`已彙整 ${validRows} 筆明細（共 ${sortedWeeks.length} 週，自動新增 ${newDrugCount} 項藥碼）`);
         e.target.value = '';
       };
       reader.readAsArrayBuffer(file);
@@ -1091,20 +1126,19 @@
 
     function exportShortageCSV() {
       const shortageItems = computedRows.filter(r => r.isShortage);
-      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '最佳模型', '使用變數', '群組分類', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '剩餘量警示', '藥品基準量', '建議補貨缺口', '爬坡期備註'];
-      const rows = shortageItems.map(r => [r.code, `"${r.name}"`, `"${r.unit}"`, r.model, `"${r.modelVars}"`, r.group, r.yHat, r.safetyStock, r.requiredTotal, r.initialStock, r.remainingStock, r.isLowRemaining ? '剩餘量低於安全量' : '正常', r.stockBase, r.gap, `"${r.rampNote}"`].join(','));
+      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '最佳預測模型', '模型變數因子', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '剩餘量警示', '藥品基準量', '建議補貨缺口', '爬坡期備註'];
+      const rows = shortageItems.map(r => [r.code, `"${r.name}"`, `"${r.unit}"`, MODEL_GROUP_LABELS[r.model] || r.model, `"${r.modelVars}"`, r.yHat, r.safetyStock, r.requiredTotal, r.initialStock, r.remainingStock, r.isLowRemaining ? '剩餘量低於安全量' : '正常', r.stockBase, r.gap, `"${r.rampNote}"`].join(','));
       downloadBlob([header.join(','), ...rows].join('\n'), '缺藥請購清單.csv');
     }
 
     function exportAllCSV() {
       const sortedRows = [...computedRows].sort((a, b) => b.gap - a.gap);
-      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '群組分類', '最佳模型', '使用變數', '狀態', '剩餘量警示', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '藥品基準量', '預估缺口/餘裕', '爬坡期備註'];
+      const header = ['藥品代碼', '藥品名稱', '叫藥單位(使用劑量單位)', '最佳預測模型', '模型變數因子', '狀態', '剩餘量警示', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '藥品基準量', '預估缺口/餘裕', '爬坡期備註'];
       const rows = sortedRows.map(r => [
         r.code,
         `"${r.name}"`,
         `"${r.unit}"`,
-        r.group,
-        r.model,
+        MODEL_GROUP_LABELS[r.model] || r.model,
         `"${r.modelVars}"`,
         r.isShortage ? '缺藥預警' : '庫存安全',
         r.isLowRemaining ? '剩餘量低於安全量' : '正常',
