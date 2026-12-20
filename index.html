@@ -223,6 +223,39 @@
             </label>
           </div>
         </div>
+
+        <!-- 並用品項 / 合併藥碼維護面板 -->
+        <div class="bg-amber-50/60 border border-amber-200 rounded-xl p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="text-xs font-bold text-amber-900 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+              並用品項 / 合併藥碼維護（匯入基準量與消耗量時自動歸戶加總）
+            </div>
+            <span class="text-[11px] text-amber-700">設定後請重新匯入 Excel / CSV，系統會將子藥碼乘上係數併入主藥碼</span>
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <label class="text-[11px] text-slate-700 font-semibold block">
+              子藥碼（來源／舊碼）
+              <input type="text" id="mergeSubCode" placeholder="例：TAZ02" class="mt-1 w-32 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-mono font-bold text-navy uppercase" />
+            </label>
+            <label class="text-[11px] text-slate-700 font-semibold block">
+              主藥碼（歸戶目標）
+              <input type="text" id="mergeMainCode" placeholder="例：TAZ01" class="mt-1 w-32 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-mono font-bold text-navy uppercase" />
+            </label>
+            <label class="text-[11px] text-slate-700 font-semibold block">
+              換算係數
+              <input type="number" id="mergeFactor" step="0.1" min="0.01" value="1" class="mt-1 w-24 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-mono font-bold text-navy" />
+            </label>
+            <label class="text-[11px] text-slate-700 font-semibold block flex-grow min-w-[140px]">
+              備註（選填）
+              <input type="text" id="mergeNote" placeholder="例：同成分換廠牌 1:1 合併" class="mt-1 w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs text-slate-700" />
+            </label>
+            <button onclick="addMergeRule()" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition h-[30px]">
+              ＋ 新增併用規則
+            </button>
+          </div>
+          <div id="mergeRuleList" class="flex flex-wrap gap-2 pt-1"></div>
+        </div>
       </section>
 
       <!-- KPI 摘要卡片 -->
@@ -315,6 +348,13 @@
     const DEFAULT_CWA_API_KEY = '';
     let isPreHoliday = false;
 
+    // 並用品項 / 合併藥碼對照表（支援瀏覽器 localStorage 記憶）
+    const DEFAULT_MERGE_RULES = [
+      { subCode: 'EPI01', mainCode: 'EPI02', factor: 1, note: '同成分換牌併用示範' },
+      { subCode: 'TAZ02', mainCode: 'TAZ01', factor: 1, note: '不同廠牌併入主藥碼' }
+    ];
+    let MERGE_RULES = [];
+
     // 內建代表性示範藥品資料（匯入真實 CSV/Excel 後將自動對齊並更新數值與單位）
     const CORE_DRUGS = [
       { code: 'TAP03', name: 'Tapimycin inj 2.25Gm', unit: 'VIAL', group: 'Q1 高消耗×高敏感', model: 'Hybrid', modelVars: '上週氣溫, 開診天數, Y(t-1)', baseMean: 3454, sigma: 320, stockBase: 4100, initialStock: 3900, safetyOverride: null, avg3m: null, avg1m: null, tempCoef: 55, rangeCoef: 12, humCoef: 4, y1: 3420, y2: 3500, y3: 3390, rampNote: '高敏感抗生素' },
@@ -337,17 +377,82 @@
       if (savedKey) {
         document.getElementById('cwaApiKeyInput').value = savedKey;
       }
+      const savedRules = localStorage.getItem('drug_merge_rules');
+      try {
+        MERGE_RULES = savedRules ? JSON.parse(savedRules) : [...DEFAULT_MERGE_RULES];
+      } catch {
+        MERGE_RULES = [...DEFAULT_MERGE_RULES];
+      }
+      renderMergeRules();
       updateScenario();
     });
 
-    function showToast(msg, type = 'success') {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.className = `fixed bottom-5 right-5 z-50 max-w-sm rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all duration-300 ${
-        type === 'error' ? 'bg-rose-600' : type === 'warn' ? 'bg-amber-600' : 'bg-teal-700'
-      }`;
-      el.classList.remove('hidden');
-      setTimeout(() => el.classList.add('hidden'), 3500);
+    function saveMergeRules() {
+      localStorage.setItem('drug_merge_rules', JSON.stringify(MERGE_RULES));
+    }
+
+    function renderMergeRules() {
+      const container = document.getElementById('mergeRuleList');
+      if (!container) return;
+      if (!MERGE_RULES.length) {
+        container.innerHTML = `<span class="text-[11px] text-slate-400">目前尚未設定並用品項規則</span>`;
+        return;
+      }
+      container.innerHTML = MERGE_RULES.map((r, i) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-amber-300 text-amber-900 shadow-sm">
+          <span class="font-mono font-bold text-navy">${r.subCode}</span>
+          <span class="text-amber-600">→</span>
+          <span class="font-mono font-bold text-teal-700">${r.mainCode}</span>
+          <span class="text-slate-500">×${r.factor}</span>
+          ${r.note ? `<span class="text-slate-400">(${r.note})</span>` : ''}
+          <button onclick="removeMergeRule(${i})" class="ml-1 text-rose-500 hover:text-rose-700 font-bold" title="移除規則">×</button>
+        </span>
+      `).join('');
+    }
+
+    function addMergeRule() {
+      const subCode = document.getElementById('mergeSubCode').value.trim().toUpperCase();
+      const mainCode = document.getElementById('mergeMainCode').value.trim().toUpperCase();
+      const factor = parseFloat(document.getElementById('mergeFactor').value) || 1;
+      const note = document.getElementById('mergeNote').value.trim();
+
+      if (!subCode || !mainCode) {
+        showToast('請輸入「子藥碼」與「主藥碼」', 'error');
+        return;
+      }
+      if (subCode === mainCode) {
+        showToast('子藥碼與主藥碼不可相同', 'error');
+        return;
+      }
+      const existingIdx = MERGE_RULES.findIndex(r => r.subCode === subCode);
+      if (existingIdx !== -1) {
+        MERGE_RULES[existingIdx] = { subCode, mainCode, factor, note };
+      } else {
+        MERGE_RULES.push({ subCode, mainCode, factor, note });
+      }
+      saveMergeRules();
+      renderMergeRules();
+      document.getElementById('mergeSubCode').value = '';
+      document.getElementById('mergeMainCode').value = '';
+      document.getElementById('mergeFactor').value = '1';
+      document.getElementById('mergeNote').value = '';
+      showToast(`已新增併用規則：${subCode} → ${mainCode} (×${factor})`);
+    }
+
+    function removeMergeRule(idx) {
+      MERGE_RULES.splice(idx, 1);
+      saveMergeRules();
+      renderMergeRules();
+      showToast('已移除併用規則');
+    }
+
+    function resolveDrugMerge(rawCode) {
+      const code = String(rawCode || '').trim().toUpperCase();
+      const rule = MERGE_RULES.find(r => r.subCode.toUpperCase() === code);
+      if (rule) {
+        return { targetCode: rule.mainCode.toUpperCase(), factor: Number(rule.factor) || 1, isMerged: true, subCode: code };
+      }
+      return { targetCode: code, factor: 1, isMerged: false, subCode: code };
     }
 
     function switchTab(tab) {
@@ -780,44 +885,139 @@
           return;
         }
 
+        // 先歸零即將被更新藥品的合併累加暫存
+        const aggMap = {};
         let count = 0;
         const parseNum = (v) => parseFloat(String(v ?? '').replace(/,/g, '').trim());
 
         for (let i = 1; i < rows.length; i++) {
           const cols = rows[i];
           if (!cols) continue;
-          const code = String(cols[codeIdx] || '').replace(/"/g, '').trim();
-          const drug = CORE_DRUGS.find(d => d.code === code);
+          const rawCode = String(cols[codeIdx] || '').replace(/"/g, '').trim();
+          if (!rawCode) continue;
+
+          const { targetCode, factor, isMerged } = resolveDrugMerge(rawCode);
+          const drug = CORE_DRUGS.find(d => d.code.toUpperCase() === targetCode);
           if (!drug) continue;
 
-          if (nameIdx !== -1 && cols[nameIdx] !== undefined && String(cols[nameIdx]).trim() !== '') {
+          if (!aggMap[targetCode]) {
+            aggMap[targetCode] = { stockBase: 0, safetyOverride: 0, initialStock: 0, hasBase: false, hasSafe: false, hasStock: false, avg3m: 0, avg1m: 0, hasAvg3: false, hasAvg1: false, mergedSubs: [] };
+          }
+          const agg = aggMap[targetCode];
+          if (isMerged) agg.mergedSubs.push(rawCode);
+
+          if (!isMerged && nameIdx !== -1 && cols[nameIdx] !== undefined && String(cols[nameIdx]).trim() !== '') {
             drug.name = String(cols[nameIdx]).replace(/"/g, '').trim();
           }
           if (safeIdx !== -1 && cols[safeIdx] !== undefined && cols[safeIdx] !== '') {
             const val = parseNum(cols[safeIdx]);
-            if (!isNaN(val)) drug.safetyOverride = Math.round(val);
+            if (!isNaN(val)) { agg.safetyOverride += Math.round(val * factor); agg.hasSafe = true; }
           }
           if (baseIdx !== -1 && cols[baseIdx] !== undefined && cols[baseIdx] !== '') {
             const val = parseNum(cols[baseIdx]);
-            if (!isNaN(val)) drug.stockBase = Math.round(val);
+            if (!isNaN(val)) { agg.stockBase += Math.round(val * factor); agg.hasBase = true; }
           }
           if (avg3Idx !== -1 && cols[avg3Idx] !== undefined && cols[avg3Idx] !== '') {
             const val = parseNum(cols[avg3Idx]);
-            if (!isNaN(val)) drug.avg3m = val;
+            if (!isNaN(val)) { agg.avg3m += val * factor; agg.hasAvg3 = true; }
           }
           if (avg1Idx !== -1 && cols[avg1Idx] !== undefined && cols[avg1Idx] !== '') {
             const val = parseNum(cols[avg1Idx]);
-            if (!isNaN(val)) drug.avg1m = val;
+            if (!isNaN(val)) { agg.avg1m += val * factor; agg.hasAvg1 = true; }
           }
           if (stockIdx !== -1 && cols[stockIdx] !== undefined && cols[stockIdx] !== '') {
             const val = parseNum(cols[stockIdx]);
-            if (!isNaN(val)) drug.initialStock = Math.round(val);
+            if (!isNaN(val)) { agg.initialStock += Math.round(val * factor); agg.hasStock = true; }
           }
           count++;
         }
 
+        Object.keys(aggMap).forEach(code => {
+          const drug = CORE_DRUGS.find(d => d.code.toUpperCase() === code);
+          const agg = aggMap[code];
+          if (!drug) return;
+          if (agg.hasSafe) drug.safetyOverride = agg.safetyOverride;
+          if (agg.hasBase) drug.stockBase = agg.stockBase;
+          if (agg.hasStock) drug.initialStock = agg.initialStock;
+          if (agg.hasAvg3) drug.avg3m = Number(agg.avg3m.toFixed(2));
+          if (agg.hasAvg1) drug.avg1m = Number(agg.avg1m.toFixed(2));
+        });
+
         updateScenario();
-        showToast(`已成功匯入並更新 ${count} 項藥品基準量與庫存資料`);
+        showToast(`已成功匯入並更新 ${Object.keys(aggMap).length} 項藥品（處理 ${count} 筆列，含併用歸戶）`);
+        e.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function handleImportDailyFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const data = new Uint8Array(ev.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true });
+        if (!rows.length) return;
+
+        const headers = rows[0].map(h => String(h || '').replace(/"/g, '').trim());
+        const dateIdx = headers.findIndex(h => h.includes('日期') || h.toLowerCase().includes('skey') || h.toLowerCase().includes('date'));
+        const codeIdx = headers.findIndex(h => h.includes('藥品5碼') || h.includes('藥碼') || h.includes('代碼') || h.includes('5碼') || h.toLowerCase() === 'code');
+        // 修正 Bug：明確排除含有「日期 / skey / date」的欄位，避免把 20260801 誤判為消耗數量
+        const qtyIdx = headers.findIndex(h =>
+          !h.includes('日期') &&
+          !h.toLowerCase().includes('skey') &&
+          !h.toLowerCase().includes('date') &&
+          (h.includes('消耗數量') || h.includes('數量') || h.includes('用量') || h.toLowerCase().includes('qty') || h.toLowerCase().includes('amount'))
+        );
+        const unitIdx = headers.findIndex(h => h.includes('使用劑量單位') || h.includes('劑量單位') || h.includes('單位') || h.toLowerCase().includes('unit'));
+
+        if (dateIdx === -1 || codeIdx === -1 || qtyIdx === -1) {
+          showToast('找不到「消耗日期skey」、「藥品5碼」或「消耗數量」欄位', 'error');
+          return;
+        }
+
+        const drugMap = {};
+        CORE_DRUGS.forEach((d, i) => { drugMap[d.code.toUpperCase()] = i; });
+        const weeklyMap = {};
+        const allWeeksSet = new Set();
+        let validRows = 0;
+
+        for (let i = 1; i < rows.length; i++) {
+          const cols = rows[i];
+          if (!cols) continue;
+          const weekKey = getWeekStartKey(cols[dateIdx]);
+          const rawCode = String(cols[codeIdx] || '').replace(/"/g, '').trim();
+          const { targetCode, factor, isMerged } = resolveDrugMerge(rawCode);
+          const qty = parseFloat(String(cols[qtyIdx] || '0').replace(/,/g, ''));
+          if (!weekKey || !targetCode || !(targetCode in drugMap) || isNaN(qty) || qty < 0) continue;
+
+          if (!isMerged && unitIdx !== -1 && cols[unitIdx]) {
+            const unitStr = String(cols[unitIdx]).replace(/"/g, '').trim();
+            if (unitStr) {
+              CORE_DRUGS[drugMap[targetCode]].unit = unitStr;
+            }
+          }
+
+          if (!weeklyMap[targetCode]) weeklyMap[targetCode] = {};
+          weeklyMap[targetCode][weekKey] = (weeklyMap[targetCode][weekKey] || 0) + (qty * factor);
+          allWeeksSet.add(weekKey);
+          validRows++;
+        }
+
+        const sortedWeeks = Array.from(allWeeksSet).sort();
+        const last3 = sortedWeeks.slice(-3);
+        Object.keys(weeklyMap).forEach(code => {
+          const d = CORE_DRUGS[drugMap[code]];
+          const wObj = weeklyMap[code];
+          if (last3.length >= 1) d.y1 = Math.round(wObj[last3[last3.length - 1]] || d.y1);
+          if (last3.length >= 2) d.y2 = Math.round(wObj[last3[last3.length - 2]] || d.y2);
+          if (last3.length >= 3) d.y3 = Math.round(wObj[last3[last3.length - 3]] || d.y3);
+        });
+
+        updateScenario();
+        showToast(`已彙整 ${validRows} 筆明細（共 ${sortedWeeks.length} 週，含併用歸戶）`);
         e.target.value = '';
       };
       reader.readAsArrayBuffer(file);
