@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>臺中榮總 智慧藥品庫存預測與缺藥預警儀表板（96項合併品項）</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              DEFAULT: '#1B365D',
+              dark: '#122440',
+              light: '#2A4E82',
+              soft: '#EBF1F8'
+            },
+            medical: {
+              bg: '#F7FAFC',
+              teal: '#0D9488',
+              emerald: '#059669',
+              amber: '#D97706',
+              rose: '#DC2626'
+            }
+          },
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F7FAFC;
+      color: #1E293B;
+      font-family: 'Inter', 'Noto Sans TC', system-ui, sans-serif;
+    }
+    .tab-active {
+      background-color: #1B365D;
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(27, 54, 93, 0.22);
+    }
+    .tab-inactive {
+      background-color: #FFFFFF;
+      color: #475569;
+      border: 1px solid #E2E8F0;
+    }
+    .tab-inactive:hover {
+      background-color: #EBF1F8;
+      color: #1B365D;
+    }
+    .card-shadow {
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    input[type="range"] {
+      accent-color: #1B365D;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #F1F5F9; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Global Header -->
+  <header class="bg-navy text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight">
+              臺中榮總 智慧藥品庫存預測與缺藥預警儀表板（96項合併品項）
+            </h1>
+            <p class="text-xs sm:text-sm text-blue-100 mt-0.5">
+              下週缺藥風險即時監控 ｜ K-Means++ 分群 × 情境B氣象 × 開診連假行事曆 × 動態安全庫存 (ŷ + Z×σ)
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs bg-white/10 px-3 py-1.5 rounded-lg self-start md:self-auto">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>基準資料：2023–2025（156 週）｜ HIS 模擬決策版</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- 3 Dynamic KPI Summary Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div class="bg-white rounded-xl p-4 sm:p-5 card-shadow border border-rose-200/80 flex items-start justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">本週缺藥預警品項數</p>
+          <p id="kpi-shortage-count" class="text-2xl sm:text-3xl font-bold text-rose-600 mt-1">0 <span class="text-sm font-medium text-slate-500">/ 96 項</span></p>
+          <p id="kpi-shortage-badge" class="text-xs text-rose-700 bg-rose-50 inline-block px-2 py-0.5 rounded-full mt-2 font-medium">所需藥量 &gt; 藥品基準量</p>
+        </div>
+        <div class="p-2.5 rounded-lg bg-rose-50 text-rose-600">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 sm:p-5 card-shadow border border-slate-200/80 flex items-start justify-between">
+        <div class="w-full pr-2">
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">服務水準目標 (Z 值)</p>
+          <div class="flex items-center gap-1.5 mt-1.5">
+            <button type="button" onclick="setGlobalZ(1.28, '90')" id="kpi-z-90" class="px-2 py-1 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-600 hover:bg-navy-soft transition cursor-pointer">90%</button>
+            <button type="button" onclick="setGlobalZ(1.645, '95')" id="kpi-z-95" class="px-2 py-1 rounded-lg text-xs font-bold border-2 border-navy bg-navy-soft text-navy transition cursor-pointer">95%</button>
+            <button type="button" onclick="setGlobalZ(2.05, '98')" id="kpi-z-98" class="px-2 py-1 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-600 hover:bg-navy-soft transition cursor-pointer">98%</button>
+          </div>
+          <p id="kpi-z-label" class="text-xs text-navy bg-navy-soft inline-block px-2 py-0.5 rounded-full mt-2 font-medium">目前係數：Z = 1.645</p>
+        </div>
+        <div class="p-2.5 rounded-lg bg-navy-soft text-navy shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 sm:p-5 card-shadow border border-slate-200/80 flex items-start justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">納入監控品項</p>
+          <p class="text-2xl sm:text-3xl font-bold text-navy mt-1">96 <span class="text-sm font-medium text-slate-500">項</span></p>
+          <p class="text-xs text-emerald-700 bg-emerald-50 inline-block px-2 py-0.5 rounded-full mt-2 font-medium">88 項滿週期 + 8 項爬坡保護</p>
+        </div>
+        <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-600">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex flex-wrap gap-2 sm:gap-3" role="tablist" aria-label="功能頁籤">
+      <button id="tab-btn-1" onclick="switchTab(1)" class="tab-active px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 flex items-center gap-2 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+        1. 下週缺藥預警總覽（所需藥量 &gt; 基準量）
+      </button>
+      <button id="tab-btn-2" onclick="switchTab(2)" class="tab-inactive px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 flex items-center gap-2 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
+        2. 新藥 / 非 88 項藥品分組
+      </button>
+      <button id="tab-btn-3" onclick="switchTab(3)" class="tab-inactive px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 flex items-center gap-2 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        3. 持續收集資料與重訓練
+      </button>
+    </nav>
+
+    <!-- ====================================================== -->
+    <!-- TAB 1: Next-Week Shortage Alert Overview (DEFAULT)     -->
+    <!-- ====================================================== -->
+    <section id="tab-panel-1" class="space-y-5">
+
+      <!-- Global Scenario Control Bar -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 card-shadow border border-slate-200/80 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="w-2 h-5 bg-navy rounded-full inline-block"></span>
+            <h2 class="text-sm sm:text-base font-bold text-navy">全域情境調整列（即時重算下週預估用量與缺藥狀態）</h2>
+            <span id="weather-status-badge" class="hidden text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <input id="cwa-api-key" type="password" placeholder="選填：覆蓋預設 CWA API Key" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-700 w-48 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+            <button type="button" id="btn-fetch-weather" onclick="fetchNextWeekWeather()" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
+              🔄 抓取氣象署臺中測站 7 日預報
+            </button>
+            <button type="button" onclick="exportAll96CSV()" class="bg-navy hover:bg-navy-light text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              匯出全部 96 項清單 (含爬坡期備註)
+            </button>
+            <button type="button" onclick="exportShortageCSV()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              一鍵匯出缺藥請購清單 (CSV)
+            </button>
+          </div>
+        </div>
+
+        <!-- Import Baseline & Initial Stock Bar -->
+        <div class="bg-navy-soft/70 border border-navy/15 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start sm:items-center gap-2.5">
+            <div class="p-1.5 rounded-lg bg-navy text-white shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            </div>
+            <div>
+              <p class="text-xs font-bold text-navy">匯入「初始資料（基準量 / 安全量 / 目前庫存）」與「上週消耗量」CSV 檔</p>
+              <p class="text-[11px] text-slate-600">支援欄位：<code class="bg-white px-1 py-0.5 rounded border border-slate-200">藥品代碼</code>、<code class="bg-white px-1 py-0.5 rounded border border-slate-200">基準量</code>、<code class="bg-white px-1 py-0.5 rounded border border-slate-200">安全量</code>、<code class="bg-white px-1 py-0.5 rounded border border-slate-200">庫存量</code>、<code class="bg-white px-1 py-0.5 rounded border border-slate-200">上週消耗量</code>（選填：<code class="bg-white px-1 py-0.5 rounded border border-slate-200">上2週消耗量</code>、<code class="bg-white px-1 py-0.5 rounded border border-slate-200">上3週消耗量</code>）</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" onclick="downloadImportTemplateCSV()" class="bg-white hover:bg-slate-50 text-navy border border-slate-300 text-xs font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer">
+              下載匯入範本 (CSV)
+            </button>
+            <label for="import-stock-csv" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 shadow-sm">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              選擇 CSV 檔案匯入
+            </label>
+            <input id="import-stock-csv" type="file" accept=".csv,text/csv" onchange="handleImportStockCSV(event)" class="hidden" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 items-end">
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="sim-temp" class="text-xs font-semibold text-slate-700">下週氣溫</label>
+              <span id="sim-temp-val" class="text-xs font-bold text-navy bg-navy-soft px-2 py-0.5 rounded">16 °C</span>
+            </div>
+            <input id="sim-temp" type="range" min="10" max="32" step="0.5" value="16" oninput="updateScenario()" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-400"><span>10°C (寒流)</span><span>32°C (高溫)</span></div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="sim-diff" class="text-xs font-semibold text-slate-700">週極端溫差</label>
+              <span id="sim-diff-val" class="text-xs font-bold text-navy bg-navy-soft px-2 py-0.5 rounded">9 °C</span>
+            </div>
+            <input id="sim-diff" type="range" min="3" max="16" step="0.5" value="9" oninput="updateScenario()" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-400"><span>3°C</span><span>16°C</span></div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="sim-humid" class="text-xs font-semibold text-slate-700">相對溼度</label>
+              <span id="sim-humid-val" class="text-xs font-bold text-navy bg-navy-soft px-2 py-0.5 rounded">75 %</span>
+            </div>
+            <input id="sim-humid" type="range" min="45" max="95" step="1" value="75" oninput="updateScenario()" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-400"><span>45%</span><span>95%</span></div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="sim-days" class="text-xs font-semibold text-slate-700">本週實際開診天數</label>
+              <span id="sim-days-val" class="text-xs font-bold text-navy bg-navy-soft px-2 py-0.5 rounded">5 天</span>
+            </div>
+            <input id="sim-days" type="range" min="0" max="5" step="1" value="5" oninput="updateScenario()" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-400"><span>0 天(春節)</span><span>5 天(正常)</span></div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">是否為連假前一週</label>
+            <button type="button" id="sim-prehol-btn" onclick="togglePreHoliday()" class="w-full py-1.5 px-3 rounded-xl text-xs font-bold border-2 border-amber-500 bg-amber-50 text-amber-800 transition cursor-pointer flex items-center justify-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+              已開啟（提前領藥潮）
+            </button>
+          </div>
+
+          <div>
+            <label for="sim-z-select" class="block text-xs font-semibold text-slate-700 mb-1.5">目標服務水準</label>
+            <select id="sim-z-select" onchange="onZSelectChange(this.value)" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-navy focus:outline-none focus:ring-2 focus:ring-navy">
+              <option value="1.28">90% 服務水準 (Z = 1.28)</option>
+              <option value="1.645" selected>95% 建議標準 (Z = 1.645)</option>
+              <option value="2.05">98% 急救防線 (Z = 2.05)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- NEW: Model Formula & Variables Reference Accordion -->
+        <div class="border border-navy/15 rounded-xl overflow-hidden bg-slate-50/70">
+          <button type="button" onclick="toggleModelSpecPanel()" class="w-full px-4 py-2.5 flex items-center justify-between text-left bg-navy-soft/60 hover:bg-navy-soft transition cursor-pointer">
+            <div class="flex items-center gap-2">
+              <svg class="w-4 h-4 text-navy" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span class="text-xs font-bold text-navy">各類型預測計算方法與使用變數總覽（5 大最佳模型 + 爬坡保護組）</span>
+            </div>
+            <span id="model-spec-toggle-text" class="text-[11px] font-semibold text-navy">展開查看 ▼</span>
+          </button>
+          <div id="model-spec-panel" class="p-4 border-t border-navy/10 bg-white">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <div class="rounded-xl p-3 border border-blue-200 bg-blue-50/40 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-blue-900">1. Hybrid 混合模型</span>
+                  <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold text-[10px]">51 項｜17 因子</span>
+                </div>
+                <p class="text-[11px] text-slate-600 leading-relaxed"><strong>計算方式：</strong>脊迴歸（Ridge）結合氣象遞延、行事曆與院內慢箋週期。</p>
+                <p class="text-[11px] text-slate-700"><strong>使用變數：</strong>當週與上週氣象（氣溫、溫差、溼度、降水、氣壓、日照共 12 個）＋ 開診天數 / 連假前一週 / 春節週（3 個）＋ 上週消耗量 $Y_{t-1}$ ＋ 四週前消耗量 $Y_{t-4}$。</p>
+              </div>
+
+              <div class="rounded-xl p-3 border border-purple-200 bg-purple-50/40 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-purple-900">2. Poly 多項式迴歸</span>
+                  <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-semibold text-[10px]">5 項｜19 因子</span>
+                </div>
+                <p class="text-[11px] text-slate-600 leading-relaxed"><strong>計算方式：</strong>Ridge 多項式迴歸，捕捉極端高/低溫差 U 型非線性需求。</p>
+                <p class="text-[11px] text-slate-700"><strong>使用變數：</strong>12 個氣象因子 ＋ 3 個行事曆因子 ＋ 4 個平方項（氣溫²、上週氣溫²、溫差²、上週溫差²）。</p>
+              </div>
+
+              <div class="rounded-xl p-3 border border-teal-200 bg-teal-50/40 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-teal-900">3. RF 隨機森林</span>
+                  <span class="px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-semibold text-[10px]">11 項｜15 因子</span>
+                </div>
+                <p class="text-[11px] text-slate-600 leading-relaxed"><strong>計算方式：</strong>多棵決策樹集成平均，捕捉氣象與開診天數的門檻交互作用。</p>
+                <p class="text-[11px] text-slate-700"><strong>使用變數：</strong>12 個氣象因子（當週＋上週）＋ 3 個行事曆因子（開診天數、連假前一週、春節週）。</p>
+              </div>
+
+              <div class="rounded-xl p-3 border border-amber-200 bg-amber-50/40 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-amber-900">4. OLS 複線性迴歸</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px]">1 項｜15 因子</span>
+                </div>
+                <p class="text-[11px] text-slate-600 leading-relaxed"><strong>計算方式：</strong>最小平方法線性加權，適合與氣象呈穩定線性關係之品項。</p>
+                <p class="text-[11px] text-slate-700"><strong>使用變數：</strong>12 個氣象因子（當週＋上週）＋ 3 個行事曆因子（開診天數、連假前一週、春節週）。</p>
+              </div>
+
+              <div class="rounded-xl p-3 border border-slate-300 bg-slate-100/70 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-slate-800">5. SMA3 傳統 3 週均線</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold text-[10px]">20 項｜1 因子</span>
+                </div>
+                <p class="text-[11px] text-slate-600 leading-relaxed"><strong>計算方式：</strong>取前 3 週消耗量算術平均值，避免低敏感品項過擬合。</p>
+                <p class="text-[11px] text-slate-700"><strong>使用變數：</strong>僅使用前 3 週歷史消耗量 ($Y_{t-1}, Y_{t-2}, Y_{t-3}$)，不納入氣象與連假。</p>
+              </div>
+
+              <div class="rounded-xl p-3 border border-orange-200 bg-orange-50/50 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-orange-900">6. 新藥爬坡保護組</span>
+                  <span class="px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 font-semibold text-[10px]">8 項｜過渡保護</span>
+                </div>
+                <p class="text-[11px] text-slate-600 leading-relaxed"><strong>計算方式：</strong>有效歷史未滿 52 週，暫採 SMA3 過渡，滿一年後自動轉入分群。</p>
+                <p class="text-[11px] text-slate-700"><strong>使用變數：</strong>前 3 週歷史消耗量 ($Y_{t-1}, Y_{t-2}, Y_{t-3}$)。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter & Search Row -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="filter-shortage-btn" onclick="setShortageFilter('shortage')" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-700 transition cursor-pointer">
+              僅顯示缺藥預警（所需&gt;基準）
+            </button>
+            <button type="button" id="filter-remaining-btn" onclick="setShortageFilter('low_remaining')" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-amber-50 hover:text-amber-800 transition cursor-pointer">
+              僅顯示剩餘量&lt;安全量 (<span id="low-remaining-count">0</span>)
+            </button>
+            <button type="button" id="filter-all-btn" onclick="setShortageFilter('all')" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-navy bg-navy text-white transition cursor-pointer">
+              顯示全部監控品項 (96)
+            </button>
+            <button type="button" id="sort-mode-btn" onclick="toggleSortMode()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 transition cursor-pointer">
+              排序：預估剩餘量（由小到大 ▲）
+            </button>
+            <select id="group-filter" onchange="renderShortageTable()" class="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-navy">
+              <option value="all">全部最佳模型分組 (96 項)</option>
+              <option value="Hybrid">Hybrid 混合模型組 (51 項)</option>
+              <option value="SMA3">SMA3 傳統3週均線組 (20 項)</option>
+              <option value="RF">RF 隨機森林組 (11 項)</option>
+              <option value="Poly">Poly 多項式迴歸組 (5 項)</option>
+              <option value="OLS">OLS 複線性迴歸組 (1 項)</option>
+              <option value="爬坡保護">新藥爬坡保護組 (8 項 / SMA3過渡)</option>
+            </select>
+          </div>
+          <div class="relative w-full sm:w-64">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+            <input id="drug-search" type="text" oninput="renderShortageTable()" placeholder="搜尋藥品代碼或名稱..." class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs focus:outline-none focus:ring-2 focus:ring-navy" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Core Shortage Alert Table -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 card-shadow border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
+          <h3 class="text-sm font-bold text-navy">全院 96 項合併藥品：下週預估用量與缺藥預警表</h3>
+          <p class="text-[11px] text-slate-500">公式：預估下週剩餘量 = 今日初始值(目前庫存) − 預估下週用量(ŷ) ｜ 當「剩餘量 &lt; 安全量(Z×σ)」觸發警示</p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse min-w-[920px]">
+            <thead>
+              <tr class="bg-navy text-white">
+                <th class="py-3 px-3 font-semibold rounded-tl-lg">狀態徽章</th>
+                <th class="py-3 px-3 font-semibold">藥品代碼 / 名稱（最佳模型與使用變數）</th>
+                <th class="py-3 px-3 font-semibold text-right">預估下週用量 (ŷ)</th>
+                <th class="py-3 px-3 font-semibold text-right">動態安全庫存 (Z×σ)</th>
+                <th class="py-3 px-3 font-semibold text-right">所需藥量 (ŷ + Z×σ)</th>
+                <th class="py-3 px-3 font-semibold text-right">今日初始值 (目前庫存)</th>
+                <th class="py-3 px-3 font-semibold text-right">預估下週剩餘量</th>
+                <th class="py-3 px-3 font-semibold text-right">藥品基準量 (可編輯)</th>
+                <th class="py-3 px-3 font-semibold text-right rounded-tr-lg">預估缺口 / 餘裕</th>
+              </tr>
+            </thead>
+            <tbody id="shortage-tbody" class="divide-y divide-slate-200/80">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Bottom Comparison Chart -->
+      <div class="bg-white rounded-2xl p-5 card-shadow border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-navy">缺藥風險排行對比圖：「所需藥量 (ŷ + Z×σ)」 vs 「藥品基準量」</h3>
+            <p class="text-xs text-slate-500">橫向群組長條圖呈現缺口最大的前 8 項藥品，紅色/海軍藍超出灰藍基準線即代表需提前補貨</p>
+          </div>
+          <span id="chart-z-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-navy-soft text-navy self-start sm:self-auto">服務水準：95% (Z=1.645)</span>
+        </div>
+        <div class="relative w-full h-72 sm:h-80">
+          <canvas id="shortageBarChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: New / Unclassified Drug Classifier  -->
+    <!-- ========================================== -->
+    <section id="tab-panel-2" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Input Form -->
+        <div class="lg:col-span-5 bg-white rounded-2xl p-5 sm:p-6 card-shadow border border-slate-200/80 space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-navy flex items-center gap-2">
+              <span class="w-2 h-5 bg-teal-600 rounded-full inline-block"></span>
+              輸入新藥或非 88 項清單藥品資料
+            </h2>
+            <p class="text-xs text-slate-500 mt-1">自動執行「兩階段分組邏輯」（先檢核 52 週爬坡保護，再比對 K-Means++ 四大群集）</p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="new-code" class="block text-xs font-semibold text-slate-700 mb-1">藥品代碼</label>
+              <input id="new-code" type="text" value="NAP02" placeholder="如 NAP02" oninput="classifyNewDrug()" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none" />
+            </div>
+            <div>
+              <label for="new-name" class="block text-xs font-semibold text-slate-700 mb-1">藥品名稱</label>
+              <input id="new-name" type="text" value="Naproxen tab 250mg" placeholder="輸入品名規格" oninput="classifyNewDrug()" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="new-weeks" class="text-xs font-semibold text-slate-700">有效歷史週數（0–156 週）</label>
+              <span id="new-weeks-label" class="text-xs font-bold text-navy bg-navy-soft px-2 py-0.5 rounded">13 週</span>
+            </div>
+            <input id="new-weeks" type="range" min="0" max="156" step="1" value="13" oninput="syncWeeksInput(this.value)" class="w-full" />
+            <input id="new-weeks-num" type="number" min="0" max="156" value="13" oninput="syncWeeksSlider(this.value)" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:ring-2 focus:ring-navy focus:outline-none" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="new-mean" class="block text-xs font-semibold text-slate-700 mb-1">週均消耗量（顆/支）</label>
+              <input id="new-mean" type="number" min="0.1" step="0.1" value="3331.6" oninput="classifyNewDrug()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none" />
+            </div>
+            <div>
+              <label for="new-std" class="block text-xs font-semibold text-slate-700 mb-1">消耗量標準差 (σ)</label>
+              <input id="new-std" type="number" min="0" step="0.1" value="850" oninput="classifyNewDrug()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-600">自動計算 CV 波動度（標準差 ÷ 週均量）</span>
+            <span id="new-cv-display" class="text-sm font-bold text-navy">25.5%</span>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="new-corr" class="text-xs font-semibold text-slate-700">最高氣象相關係數 |r|（0.00–1.00）</label>
+              <span id="new-corr-label" class="text-xs font-bold text-teal-700">0.15</span>
+            </div>
+            <input id="new-corr" type="range" min="0" max="1" step="0.01" value="0.15" oninput="document.getElementById('new-corr-label').textContent = Number(this.value).toFixed(2); classifyNewDrug();" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+              <span>0.00 (無關)</span><span>0.30 (氣象敏感門檻)</span><span>1.00 (極高相關)</span>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-100">
+            <p class="text-[11px] font-semibold text-slate-500 mb-2">快速載入測試範例：</p>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="loadClassifierPreset('ramp')" class="text-xs px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition cursor-pointer">新藥爬坡 (13週)</button>
+              <button type="button" onclick="loadClassifierPreset('weather')" class="text-xs px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer">氣象敏感主力 (120週)</button>
+              <button type="button" onclick="loadClassifierPreset('stable')" class="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer">高消耗穩定 (140週)</button>
+              <button type="button" onclick="loadClassifierPreset('rare')" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 transition cursor-pointer">極低量偶發 (90週)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Diagnosis Output -->
+        <div class="lg:col-span-7 flex flex-col gap-5">
+          <div id="cls-result-card" class="bg-white rounded-2xl p-6 card-shadow border-2 border-amber-400 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-slate-500">兩階段自動分組診斷結果</p>
+                <h3 id="cls-group-title" class="text-xl sm:text-2xl font-bold text-amber-700 mt-1">【新藥爬坡保護期 / SMA3 過渡組】</h3>
+                <p id="cls-drug-subtitle" class="text-xs text-slate-500 mt-1">NAP02 ｜ Naproxen tab 250mg</p>
+              </div>
+              <span id="cls-stage-badge" class="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 self-start">第一階段攔截 (&lt;52週)</span>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/80">
+              <p id="cls-explanation" class="text-sm text-slate-700 leading-relaxed"></p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+              <div class="rounded-xl bg-navy-soft p-4">
+                <p class="text-xs font-medium text-navy/80">建議預測策略</p>
+                <p id="cls-strategy" class="text-sm font-bold text-navy mt-1">SMA3 過渡</p>
+              </div>
+              <div class="rounded-xl bg-teal-50 p-4">
+                <p class="text-xs font-medium text-teal-800">建議動態安全緩衝率 (95%)</p>
+                <p id="cls-buffer" class="text-lg font-bold text-teal-700 mt-0.5">—</p>
+              </div>
+              <div class="rounded-xl bg-slate-100 p-4">
+                <p class="text-xs font-medium text-slate-600">納入氣象建模倒數</p>
+                <p id="cls-countdown" class="text-lg font-bold text-slate-800 mt-0.5">—</p>
+              </div>
+            </div>
+
+            <div class="pt-2">
+              <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+                <span>滿 52 週四季資料累積進度</span>
+                <span id="cls-progress-text">13 / 52 週 (25.0%)</span>
+              </div>
+              <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+                <div id="cls-progress-bar" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: 25%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 card-shadow border border-slate-200/80">
+            <h3 class="text-sm font-bold text-navy mb-3">與原 K-Means++ (K=4) 四大群集中心特徵對照</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <th class="py-2.5 px-3 font-semibold">群集名稱</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">群均量 (顆/支)</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">群平均 |r|</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">群平均 CV</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">特徵距離</th>
+                  </tr>
+                </thead>
+                <tbody id="kmeans-distance-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: Continuous Data Collection & Log    -->
+    <!-- ========================================== -->
+    <section id="tab-panel-3" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-white rounded-2xl p-5 sm:p-6 card-shadow border border-slate-200/80 space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-navy flex items-center gap-2">
+              <span class="w-2 h-5 bg-emerald-600 rounded-full inline-block"></span>
+              每週真實消耗資料登錄（LocalStorage 保存）
+            </h2>
+            <p class="text-xs text-slate-500 mt-1">新增紀錄會永久保存於本機瀏覽器，可隨時匯出 CSV 供 Python 批次重訓練</p>
+          </div>
+
+          <form id="data-entry-form" onsubmit="addWeeklyRecord(event)" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="log-week" class="block text-xs font-semibold text-slate-700 mb-1">週次代碼</label>
+                <input id="log-week" type="text" required value="2026-W51" placeholder="如 2026-W51" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none" />
+              </div>
+              <div>
+                <label for="log-drug" class="block text-xs font-semibold text-slate-700 mb-1">藥品代碼</label>
+                <select id="log-drug" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none"></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="log-qty" class="block text-xs font-semibold text-slate-700 mb-1">本週實際消耗量</label>
+                <input id="log-qty" type="number" required min="0" step="1" value="8420" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none" />
+              </div>
+              <div>
+                <label for="log-days" class="block text-xs font-semibold text-slate-700 mb-1">實際開診天數 (0–5)</label>
+                <select id="log-days" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none">
+                  <option value="5" selected>5 天（正常週）</option>
+                  <option value="4">4 天（單日假日）</option>
+                  <option value="3">3 天（雙日連假）</option>
+                  <option value="2">2 天</option>
+                  <option value="1">1 天</option>
+                  <option value="0">0 天（春節全休）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div>
+                <label for="log-prehol" class="block text-xs font-semibold text-slate-700 mb-1">連假前一週</label>
+                <select id="log-prehol" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none">
+                  <option value="0">否 (0)</option>
+                  <option value="1">是 (1)</option>
+                </select>
+              </div>
+              <div>
+                <label for="log-temp" class="block text-xs font-semibold text-slate-700 mb-1">平均氣溫 (°C)</label>
+                <input id="log-temp" type="number" required step="0.1" value="18.2" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none" />
+              </div>
+              <div>
+                <label for="log-diff" class="block text-xs font-semibold text-slate-700 mb-1">極端溫差 (°C)</label>
+                <input id="log-diff" type="number" required step="0.1" value="9.4" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-navy focus:outline-none" />
+              </div>
+            </div>
+
+            <button type="submit" class="w-full bg-navy hover:bg-navy-light text-white font-semibold py-2.5 rounded-xl text-sm transition cursor-pointer shadow-sm">
+              + 新增本週真實消耗資料
+            </button>
+          </form>
+
+          <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+            <button type="button" onclick="exportRecordsCSV()" class="bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2 px-3 rounded-xl text-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              匯出已收集資料 (CSV)
+            </button>
+            <button type="button" onclick="clearRecords()" class="bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs border border-slate-200 transition cursor-pointer flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              清空測試紀錄
+            </button>
+          </div>
+          <button type="button" onclick="triggerIncrementalRetrain()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl text-sm transition cursor-pointer shadow-sm flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            執行模擬增量重訓練
+          </button>
+        </div>
+
+        <div class="lg:col-span-7 flex flex-col gap-5">
+          <div class="bg-white rounded-2xl p-5 card-shadow border border-slate-200/80 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-navy">增量重訓練狀態監控</h3>
+              <span id="retrain-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">尚未執行重訓練</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+              <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+                <div class="text-[11px] text-slate-500 font-medium">累計新增登錄筆數</div>
+                <div id="stat-record-count" class="text-2xl font-bold text-navy mt-0.5">0</div>
+              </div>
+              <div class="bg-emerald-50 rounded-xl p-3 border border-emerald-200/70">
+                <div class="text-[11px] text-emerald-700 font-medium">模擬更新後殘差標準差 σ</div>
+                <div id="stat-new-sigma" class="text-lg font-bold text-emerald-700 mt-1">基準 σ</div>
+              </div>
+              <div class="bg-blue-50 rounded-xl p-3 border border-blue-200/70">
+                <div class="text-[11px] text-blue-700 font-medium">模擬更新後 NRMSE</div>
+                <div id="stat-new-nrmse" class="text-lg font-bold text-blue-700 mt-1">基準 NRMSE</div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+                <span>示範新藥轉正進度（ERT01：基準 51 週）</span>
+                <span id="retrain-progress-text">51 / 52 週（差 1 週滿一年）</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                <div id="retrain-progress-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 98%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 card-shadow border border-slate-200/80 flex-1">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-navy">88 項滿週期藥品：5 大最佳預測模型分布</h3>
+              <p class="text-xs text-slate-500">Hybrid 51 項 (58.0%) ｜ SMA3 20 項 (22.7%) ｜ RF 11 項 (12.5%) ｜ Poly 5 項 (5.7%) ｜ OLS 1 項 (1.1%)</p>
+            </div>
+            <div class="relative w-full h-56 sm:h-64">
+              <canvas id="modelDistChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Logs Table -->
+      <div class="bg-white rounded-2xl p-5 card-shadow border border-slate-200/80">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-navy">最近登錄的每週真實消耗紀錄</h3>
+          <span id="table-count-label" class="text-xs text-slate-500">共 0 筆</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <th class="py-2.5 px-3 font-semibold">週次代碼</th>
+                <th class="py-2.5 px-3 font-semibold">藥品代碼</th>
+                <th class="py-2.5 px-3 font-semibold text-right">實際消耗量</th>
+                <th class="py-2.5 px-3 font-semibold text-center">開診天數</th>
+                <th class="py-2.5 px-3 font-semibold text-center">連假前一週</th>
+                <th class="py-2.5 px-3 font-semibold text-right">平均氣溫 (°C)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">極端溫差 (°C)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">登錄時間</th>
+              </tr>
+            </thead>
+            <tbody id="records-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs text-slate-500">
+      臺中榮總 智慧藥品庫存預測與缺藥預警儀表板（96項合併品項）｜ 僅供醫院藥局管理模擬與學術研究展示使用
+    </div>
+  </footer>
+
+  <script>
+    // =====================================================
+    // 1. Model Spec Map (Variables & Methods per Model)
+    // =====================================================
+    // 請將下方引號替換為您的中央氣象署 CWA 授權金鑰，存檔後即免手動輸入
+    const DEFAULT_CWA_API_KEY = '';
+
+    const MODEL_SPECS = {
+      Hybrid: '當週+上週氣象(12) + 開診/連假/春節(3) + Y(t-1) + Y(t-4)',
+      Poly: '當週+上週氣象(12) + 開診/連假/春節(3) + 氣溫²/溫差²(4)',
+      RF: '當週+上週氣象(12) + 開診天數/連假前一週/春節週(3)',
+      OLS: '當週+上週氣象(12) + 開診天數/連假前一週/春節週(3)',
+      SMA3: '前 3 週歷史消耗量平均 Y(t-1), Y(t-2), Y(t-3)'
+    };
+
+    // =====================================================
+    // 2. Core Dataset (96 Merged Drugs)
+    // =====================================================
+    const CORE_DRUGS = [
+      { code: 'ZCO01', name: 'Zcough soft cap 100mg', group: '核心氣象敏感', model: 'Hybrid', baseMean: 13057, stockBase: 14500, sigma: 1540, sensitivity: '高', tempFactor: 0.014, diffFactor: 0.010, preHolBoost: 0.08, inpatient: false },
+      { code: 'AC960', name: 'CefadroxiL cap 500mg', group: '核心氣象敏感', model: 'Hybrid', baseMean: 8540, stockBase: 9200, sigma: 545, sensitivity: '高', tempFactor: 0.012, diffFactor: 0.008, preHolBoost: 0.07, inpatient: false },
+      { code: 'BP030', name: 'Panagesic tab 30mg', group: '核心氣象敏感', model: 'Poly', baseMean: 3919, stockBase: 4400, sigma: 631, sensitivity: '中高', tempFactor: 0.010, diffFactor: 0.012, preHolBoost: 0.06, inpatient: false },
+      { code: 'PIP_TAZ_2.25G', name: 'Piperacillin/Tazobactam 2.25g inj', group: '核心氣象敏感', model: 'SMA3', baseMean: 4470, stockBase: 5000, sigma: 467, sensitivity: '低(SMA3)', tempFactor: 0, diffFactor: 0, preHolBoost: 0, inpatient: true },
+      { code: 'HIR02', name: 'Hiros S.R.M. cap 5/120mg', group: '核心氣象敏感', model: 'SMA3', baseMean: 1768, stockBase: 2200, sigma: 432, sensitivity: '低(SMA3)', tempFactor: 0, diffFactor: 0, preHolBoost: 0, inpatient: false },
+      { code: 'AF830', name: 'Flumarin inj 1Gm', group: '核心氣象敏感', model: 'Hybrid', baseMean: 1282, stockBase: 1450, sigma: 129, sensitivity: '中', tempFactor: 0.006, diffFactor: 0.004, preHolBoost: 0.03, inpatient: true },
+      { code: 'AH350', name: 'Cividoid geL 20Gm', group: '核心氣象敏感', model: 'Hybrid', baseMean: 335, stockBase: 370, sigma: 27, sensitivity: '中', tempFactor: 0.007, diffFactor: 0.005, preHolBoost: 0.05, inpatient: false },
+      { code: 'IA013', name: 'Anti-phen syrup 24mg/mL, 60mL', group: '核心氣象敏感', model: 'SMA3', baseMean: 210, stockBase: 280, sigma: 32, sensitivity: '低(SMA3)', tempFactor: 0, diffFactor: 0, preHolBoost: 0, inpatient: false },
+      { code: 'DP380', name: 'Promostan inj 20mcg', group: '核心氣象敏感', model: 'Hybrid', baseMean: 226, stockBase: 310, sigma: 75, sensitivity: '高', tempFactor: 0.015, diffFactor: 0.009, preHolBoost: 0.02, inpatient: true },
+      { code: 'AM430', name: 'Mepem inj 0.25Gm', group: '核心氣象敏感', model: 'Hybrid', baseMean: 241, stockBase: 330, sigma: 103, sensitivity: '高', tempFactor: 0.011, diffFactor: 0.007, preHolBoost: 0.02, inpatient: true },
+      { code: 'AP130', name: 'Penicillin G Sodium inj 3MU', group: '核心氣象敏感', model: 'Hybrid', baseMean: 143, stockBase: 200, sigma: 46, sensitivity: '中', tempFactor: 0.008, diffFactor: 0.006, preHolBoost: 0.02, inpatient: true },
+      { code: 'IBU02', name: 'Ibuprofen oraL susp 20mg/mL,60mL', group: '核心氣象敏感', model: 'SMA3', baseMean: 79, stockBase: 125, sigma: 21, sensitivity: '低(SMA3)', tempFactor: 0, diffFactor: 0, preHolBoost: 0, inpatient: false }
+    ];
+
+    const OTHER_MODEL_POOL = [
+      ...Array(44).fill('Hybrid'),
+      ...Array(16).fill('SMA3'),
+      ...Array(11).fill('RF'),
+      ...Array(4).fill('Poly'),
+      ...Array(1).fill('OLS')
+    ];
+    for (let i = 1; i <= 76; i++) {
+      const m = OTHER_MODEL_POOL[i - 1] || 'SMA3';
+      const isHighVol = i <= 28;
+      const isMidLow = i > 28 && i <= 62;
+      const baseMean = isHighVol
+        ? Math.round(1200 + ((i * 397) % 4800))
+        : (isMidLow ? Math.round(40 + ((i * 47) % 260)) : Math.round(3 + ((i * 7) % 25)));
+      const cv = isHighVol ? 0.14 : (isMidLow ? 0.24 : 0.65);
+      const sigma = Math.max(1, Math.round(baseMean * cv));
+      const stockRatio = (i % 6 === 0) ? 1.08 : 1.28;
+      CORE_DRUGS.push({
+        code: `MED${String(i).padStart(2, '0')}`,
+        name: isHighVol ? `常規主力藥品 #${i} (滿週期)` : (isMidLow ? `中低消耗平穩藥 #${i} (滿週期)` : `低量偶發備藥 #${i} (滿週期)`),
+        group: '其他滿週期',
+        model: m,
+        baseMean,
+        stockBase: Math.round(baseMean * stockRatio),
+        sigma,
+        sensitivity: m === 'SMA3' ? '低(SMA3)' : '一般',
+        tempFactor: m === 'SMA3' ? 0 : 0.004,
+        diffFactor: m === 'SMA3' ? 0 : 0.003,
+        preHolBoost: m === 'SMA3' ? 0 : 0.03,
+        inpatient: i % 3 === 0
+      });
+    }
+
+    const RAMP_DRUGS = [
+      { code: 'ERT01', name: 'Ertapenem inj 1Gm [爬坡51週]', baseMean: 320, sigma: 64 },
+      { code: 'NAP02', name: 'Naproxen tab 250mg [爬坡13週]', baseMean: 3332, sigma: 850 },
+      { code: 'NEW03', name: '新進抗感染針劑 #3 [爬坡28週]', baseMean: 185, sigma: 55 },
+      { code: 'NEW04', name: '新進口服止痛藥 #4 [爬坡34週]', baseMean: 410, sigma: 90 },
+      { code: 'NEW05', name: '新進呼吸道噴劑 #5 [爬坡19週]', baseMean: 95, sigma: 28 },
+      { code: 'NEW06', name: '新進急診備藥 #6 [爬坡41週]', baseMean: 62, sigma: 22 },
+      { code: 'NEW07', name: '新進外用軟膏 #7 [爬坡22週]', baseMean: 140, sigma: 35 },
+      { code: 'NEW08', name: '新進專案用藥 #8 [爬坡16週]', baseMean: 48, sigma: 18 }
+    ];
+    RAMP_DRUGS.forEach(rd => {
+      CORE_DRUGS.push({
+        code: rd.code,
+        name: rd.name,
+        group: '爬坡保護',
+        model: 'SMA3',
+        baseMean: rd.baseMean,
+        stockBase: Math.round(rd.baseMean * 1.25),
+        sigma: rd.sigma,
+        sensitivity: '爬坡保護',
+        tempFactor: 0,
+        diffFactor: 0,
+        preHolBoost: 0,
+        inpatient: false
+      });
+    });
+
+    const KMEANS_CENTERS = [
+      { id: 2, name: '核心氣象敏感主力群', mean: 2726.0, logMean: Math.log10(2727), absR: 0.3928, cv: 0.3316, strategy: '優先採用 Hybrid / Poly 氣象模型', color: 'text-orange-700' },
+      { id: 0, name: '高消耗穩定常規群', mean: 4372.9, logMean: Math.log10(4373.9), absR: 0.1788, cv: 0.2654, strategy: 'SMA3 ＋ 連假虛擬變數修正', color: 'text-navy' },
+      { id: 3, name: '中低消耗平穩群', mean: 134.0, logMean: Math.log10(135), absR: 0.1863, cv: 0.4311, strategy: '固定或動態常規安全水位管理', color: 'text-blue-700' },
+      { id: 1, name: '極低量高波動/偶發專案群', mean: 10.3, logMean: Math.log10(11.3), absR: 0.1837, cv: 1.1744, strategy: '基準平均法或專案請購', color: 'text-slate-700' }
+    ];
+
+    const STORAGE_KEY = 'vghtc_pharmacy_weekly_records_v2';
+    let globalZ = 1.645;
+    let globalZPct = '95';
+    let isPreHoliday = true;
+    let statusFilterMode = 'all';
+    let sortMode = 'remaining_asc';
+    let currentCalculatedRows = [];
+    let shortageChartInstance = null;
+    let modelDistChartInstance = null;
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        info: 'bg-navy text-white',
+        warning: 'bg-amber-600 text-white',
+        error: 'bg-rose-600 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    }
+
+    function toggleModelSpecPanel() {
+      const panel = document.getElementById('model-spec-panel');
+      const text = document.getElementById('model-spec-toggle-text');
+      const isHidden = panel.classList.toggle('hidden');
+      text.textContent = isHidden ? '展開查看 ▼' : '收合 ▲';
+    }
+
+    function switchTab(tabNum) {
+      for (let i = 1; i <= 3; i++) {
+        const btn = document.getElementById(`tab-btn-${i}`);
+        const panel = document.getElementById(`tab-panel-${i}`);
+        if (i === tabNum) {
+          btn.classList.remove('tab-inactive');
+          btn.classList.add('tab-active');
+          panel.classList.remove('hidden');
+        } else {
+          btn.classList.remove('tab-active');
+          btn.classList.add('tab-inactive');
+          panel.classList.add('hidden');
+        }
+      }
+      if (tabNum === 1 && shortageChartInstance) shortageChartInstance.resize();
+      if (tabNum === 3) renderModelDistChart();
+    }
+
+    function onZSelectChange(val) {
+      const z = parseFloat(val);
+      const pct = z === 1.28 ? '90' : (z === 2.05 ? '98' : '95');
+      setGlobalZ(z, pct);
+    }
+
+    function togglePreHoliday() {
+      isPreHoliday = !isPreHoliday;
+      const btn = document.getElementById('sim-prehol-btn');
+      if (isPreHoliday) {
+        btn.className = 'w-full py-1.5 px-3 rounded-xl text-xs font-bold border-2 border-amber-500 bg-amber-50 text-amber-800 transition cursor-pointer flex items-center justify-center gap-1.5';
+        btn.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span>已開啟（提前領藥潮）';
+      } else {
+        btn.className = 'w-full py-1.5 px-3 rounded-xl text-xs font-bold border border-slate-300 bg-slate-50 text-slate-600 transition cursor-pointer flex items-center justify-center gap-1.5';
+        btn.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span>未開啟（正常週）';
+      }
+      updateScenario();
+    }
+
+    function setGlobalZ(z, pct) {
+      globalZ = z;
+      globalZPct = pct;
+      document.getElementById('sim-z-select').value = String(z);
+      document.getElementById('kpi-z-label').textContent = `目前係數：Z = ${z}`;
+      document.getElementById('chart-z-badge').textContent = `服務水準：${pct}% (Z=${z})`;
+
+      ['90', '95', '98'].forEach(p => {
+        const btn = document.getElementById(`kpi-z-${p}`);
+        if (p === pct) {
+          btn.className = 'px-2 py-1 rounded-lg text-xs font-bold border-2 border-navy bg-navy-soft text-navy transition cursor-pointer';
+        } else {
+          btn.className = 'px-2 py-1 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-600 hover:bg-navy-soft transition cursor-pointer';
+        }
+      });
+      updateScenario();
+    }
+
+    function setShortageFilter(mode) {
+      statusFilterMode = mode;
+      const btnS = document.getElementById('filter-shortage-btn');
+      const btnR = document.getElementById('filter-remaining-btn');
+      const btnA = document.getElementById('filter-all-btn');
+
+      btnS.className = mode === 'shortage'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold border border-rose-600 bg-rose-600 text-white transition cursor-pointer'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-700 transition cursor-pointer';
+
+      btnR.className = mode === 'low_remaining'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-500 bg-amber-500 text-white transition cursor-pointer'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-amber-50 hover:text-amber-800 transition cursor-pointer';
+
+      btnA.className = mode === 'all'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold border border-navy bg-navy text-white transition cursor-pointer'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-navy-soft transition cursor-pointer';
+
+      renderShortageTable();
+    }
+
+    function toggleSortMode() {
+      sortMode = sortMode === 'remaining_asc' ? 'gap_desc' : 'remaining_asc';
+      const btn = document.getElementById('sort-mode-btn');
+      if (sortMode === 'remaining_asc') {
+        btn.textContent = '排序：預估剩餘量（由小到大 ▲）';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 transition cursor-pointer';
+      } else {
+        btn.textContent = '排序：預估缺口（由大到小 ▼）';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer';
+      }
+      renderShortageTable();
+    }
+
+    function updateScenario() {
+      const temp = parseFloat(document.getElementById('sim-temp').value);
+      const diff = parseFloat(document.getElementById('sim-diff').value);
+      const humid = parseFloat(document.getElementById('sim-humid').value);
+      const days = parseInt(document.getElementById('sim-days').value, 10);
+
+      document.getElementById('sim-temp-val').textContent = `${temp} °C`;
+      document.getElementById('sim-diff-val').textContent = `${diff} °C`;
+      document.getElementById('sim-humid-val').textContent = `${humid} %`;
+      document.getElementById('sim-days-val').textContent = `${days} 天`;
+
+      currentCalculatedRows = CORE_DRUGS.map((d, idx) => {
+        const effBaseMean = (typeof d.lastWeekQty === 'number' && typeof d.lag2Qty === 'number' && typeof d.lag3Qty === 'number' && d.model === 'SMA3')
+          ? ((d.lastWeekQty + d.lag2Qty + d.lag3Qty) / 3)
+          : ((typeof d.lastWeekQty === 'number') ? (d.baseMean * 0.4 + d.lastWeekQty * 0.6) : d.baseMean);
+        let yHat = effBaseMean;
+        const dayRatio = days / 5.0;
+        const humidEffect = (humid - 75) * 0.0015;
+
+        if (d.model === 'Hybrid') {
+          const tempEffect = (22 - temp) * d.tempFactor;
+          const diffEffect = (diff - 6) * d.diffFactor;
+          const holEffect = isPreHoliday ? d.preHolBoost : 0;
+          const clinicMultiplier = d.inpatient ? (0.85 + 0.15 * dayRatio) : (0.15 + 0.85 * dayRatio);
+          yHat = Math.max(0, effBaseMean * (1 + tempEffect + diffEffect + humidEffect + holEffect) * clinicMultiplier);
+        } else if (d.model === 'Poly') {
+          const uEffect = Math.pow(temp - 22, 2) * 0.0018 + (diff - 6) * d.diffFactor + humidEffect;
+          const holEffect = isPreHoliday ? d.preHolBoost : 0;
+          const clinicMultiplier = 0.2 + 0.8 * dayRatio;
+          yHat = Math.max(0, effBaseMean * (1 + uEffect + holEffect) * clinicMultiplier);
+        } else {
+          const clinicMultiplier = d.inpatient ? 1.0 : (0.85 + 0.15 * dayRatio);
+          yHat = Math.max(0, effBaseMean * clinicMultiplier);
+        }
+
+        yHat = Math.round(yHat);
+        const calcSafety = Math.round(globalZ * d.sigma);
+        const safetyStock = (typeof d.customSafety === 'number') ? d.customSafety : calcSafety;
+        const requiredTotal = yHat + safetyStock;
+        const initialStock = (typeof d.initialStock === 'number') ? d.initialStock : d.stockBase;
+        const remainingStock = initialStock - yHat;
+        const isLowRemaining = remainingStock < safetyStock;
+        const gap = requiredTotal - d.stockBase;
+
+        return {
+          idx,
+          ...d,
+          initialStock,
+          remainingStock,
+          isLowRemaining,
+          rampNote: d.group === '爬坡保護' ? '新藥爬坡保護期（未滿52週，暫採SMA3過渡）' : '',
+          modelVars: MODEL_SPECS[d.model] || MODEL_SPECS.SMA3,
+          yHat,
+          safetyStock,
+          isCustomSafety: typeof d.customSafety === 'number',
+          requiredTotal,
+          gap,
+          isShortage: gap > 0
+        };
+      });
+
+      const shortageItems = currentCalculatedRows.filter(r => r.isShortage);
+      const lowRemainingItems = currentCalculatedRows.filter(r => r.isLowRemaining);
+
+      document.getElementById('kpi-shortage-count').innerHTML = `${shortageItems.length} <span class="text-sm font-medium text-slate-500">/ ${CORE_DRUGS.length} 項</span>`;
+      const lowRemEl = document.getElementById('low-remaining-count');
+      if (lowRemEl) lowRemEl.textContent = lowRemainingItems.length;
+
+      renderShortageTable();
+      renderShortageChart();
+    }
+
+    function updateDrugStockBase(idx, newVal) {
+      const parsed = Math.max(0, parseInt(newVal, 10) || 0);
+      CORE_DRUGS[idx].stockBase = parsed;
+      updateScenario();
+    }
+
+    function updateDrugInitialStock(idx, newVal) {
+      const parsed = Math.max(0, parseInt(newVal, 10) || 0);
+      CORE_DRUGS[idx].initialStock = parsed;
+      updateScenario();
+    }
+
+    function renderShortageTable() {
+      const tbody = document.getElementById('shortage-tbody');
+      const groupFilter = document.getElementById('group-filter').value;
+      const keyword = (document.getElementById('drug-search').value || '').trim().toLowerCase();
+
+      let rows = [...currentCalculatedRows].sort((a, b) => {
+        return sortMode === 'remaining_asc'
+          ? (a.remainingStock - b.remainingStock)
+          : (b.gap - a.gap);
+      });
+
+      if (groupFilter !== 'all') {
+        if (groupFilter === '爬坡保護') {
+          rows = rows.filter(r => r.group === '爬坡保護');
+        } else {
+          rows = rows.filter(r => r.group !== '爬坡保護' && r.model === groupFilter);
+        }
+      }
+      if (statusFilterMode === 'shortage') {
+        rows = rows.filter(r => r.isShortage);
+      } else if (statusFilterMode === 'low_remaining') {
+        rows = rows.filter(r => r.isLowRemaining);
+      }
+      if (keyword) {
+        rows = rows.filter(r => r.code.toLowerCase().includes(keyword) || r.name.toLowerCase().includes(keyword));
+      }
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="py-8 text-center text-slate-400">目前篩選條件下沒有符合的藥品品項。</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map(r => {
+        const modelBadgeClass = r.model === 'Hybrid'
+          ? 'bg-blue-100 text-blue-800'
+          : (r.model === 'Poly' ? 'bg-purple-100 text-purple-800' : (r.model === 'RF' ? 'bg-teal-100 text-teal-800' : (r.model === 'OLS' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700')));
+
+        const rowBg = r.isShortage
+          ? 'bg-rose-50/75 hover:bg-rose-50'
+          : (r.isLowRemaining ? 'bg-amber-50/75 hover:bg-amber-50' : 'bg-emerald-50/25 hover:bg-slate-50');
+
+        const badges = [];
+        if (r.isShortage) {
+          badges.push('<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold text-[11px]">🔴 預估缺藥</span>');
+        }
+        if (r.isLowRemaining) {
+          badges.push('<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">🟠 剩餘量&lt;安全量</span>');
+        }
+        if (badges.length === 0) {
+          badges.push('<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold text-[11px]">🟢 庫存充足</span>');
+        }
+        const statusBadge = `<div class="flex flex-col gap-1 items-start">${badges.join('')}</div>`;
+
+        const remDisplay = r.isLowRemaining
+          ? `<span class="text-amber-700 font-bold">${r.remainingStock.toLocaleString()}</span>`
+          : `<span class="text-slate-700 font-semibold">${r.remainingStock.toLocaleString()}</span>`;
+
+        const gapDisplay = r.isShortage
+          ? `<span class="text-rose-600 font-bold">+${r.gap.toLocaleString()}</span>`
+          : `<span class="text-emerald-700 font-semibold">${r.gap.toLocaleString()}</span>`;
+
+        return `
+          <tr class="${rowBg} transition">
+            <td class="py-3 px-3 whitespace-nowrap">${statusBadge}</td>
+            <td class="py-3 px-3">
+              <div class="font-bold text-navy flex items-center gap-1.5 flex-wrap">
+                <span>${r.code}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${modelBadgeClass}">${r.model}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600">${r.group}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${r.name}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">變數：${r.modelVars}</div>
+            </td>
+            <td class="py-3 px-3 text-right font-mono font-medium text-slate-700">${r.yHat.toLocaleString()}</td>
+            <td class="py-3 px-3 text-right font-mono text-teal-700">+${r.safetyStock.toLocaleString()}</td>
+            <td class="py-3 px-3 text-right font-mono font-bold text-navy text-sm">${r.requiredTotal.toLocaleString()}</td>
+            <td class="py-3 px-3 text-right">
+              <input type="number" min="0" step="10" value="${r.initialStock}" onchange="updateDrugInitialStock(${r.idx}, this.value)"
+                class="w-24 text-right font-mono text-xs font-semibold rounded-lg border border-teal-300 bg-teal-50/40 px-2 py-1 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+            </td>
+            <td class="py-3 px-3 text-right font-mono text-sm">${remDisplay}</td>
+            <td class="py-3 px-3 text-right">
+              <input type="number" min="0" step="10" value="${r.stockBase}" onchange="updateDrugStockBase(${r.idx}, this.value)"
+                class="w-24 text-right font-mono text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2 py-1 focus:outline-none focus:ring-2 focus:ring-navy" />
+            </td>
+            <td class="py-3 px-3 text-right font-mono text-sm">${gapDisplay}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderShortageChart() {
+      const ctx = document.getElementById('shortageBarChart').getContext('2d');
+      const top8 = [...currentCalculatedRows].sort((a, b) => b.gap - a.gap).slice(0, 8);
+
+      const labels = top8.map(r => `${r.code} ${r.name.split(' ')[0]}`);
+      const requiredData = top8.map(r => r.requiredTotal);
+      const baseData = top8.map(r => r.stockBase);
+      const requiredColors = top8.map(r => r.isShortage ? 'rgba(220, 38, 38, 0.85)' : 'rgba(27, 54, 93, 0.85)');
+
+      if (shortageChartInstance) shortageChartInstance.destroy();
+
+      shortageChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: '所需藥量 (ŷ + Z×σ)',
+              data: requiredData,
+              backgroundColor: requiredColors,
+              borderRadius: 5,
+              barPercentage: 0.78
+            },
+            {
+              label: '藥品基準量 (目前庫存水位)',
+              data: baseData,
+              backgroundColor: 'rgba(148, 163, 184, 0.75)',
+              borderRadius: 5,
+              barPercentage: 0.78
+            }
+          ]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { font: { size: 12 } } },
+            tooltip: {
+              callbacks: {
+                label: (context) => `${context.dataset.label}: ${Number(context.parsed.x).toLocaleString()} 顆/支`
+              }
+            }
+          },
+          scales: {
+            x: { beginAtZero: true, grid: { color: '#F1F5F9' } },
+            y: { grid: { display: false }, ticks: { font: { size: 11, weight: '600' } } }
+          }
+        }
+      });
+    }
+
+    function exportShortageCSV() {
+      const shortageItems = currentCalculatedRows.filter(r => r.isShortage || r.isLowRemaining).sort((a, b) => a.remainingStock - b.remainingStock);
+      if (shortageItems.length === 0) {
+        showToast('目前情境下沒有缺藥或剩餘量低於安全量品項，無需匯出請購單！', 'info');
+        return;
+      }
+      const header = ['藥品代碼', '藥品名稱', '最佳模型', '使用變數', '群組分類', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '剩餘量警示', '藥品基準量', '建議補貨缺口', '爬坡期備註'];
+      const rows = shortageItems.map(r => [r.code, `"${r.name}"`, r.model, `"${r.modelVars}"`, r.group, r.yHat, r.safetyStock, r.requiredTotal, r.initialStock, r.remainingStock, r.isLowRemaining ? '剩餘量低於安全量' : '正常', r.stockBase, r.gap, `"${r.rampNote}"`].join(','));
+      const csvContent = '\uFEFF' + [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `缺藥請購清單_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`已匯出 ${shortageItems.length} 項缺藥請購清單 (CSV)`, 'success');
+    }
+
+    function exportAll96CSV() {
+      if (currentCalculatedRows.length === 0) {
+        showToast('目前沒有可匯出的資料！', 'warning');
+        return;
+      }
+      const sortedRows = [...currentCalculatedRows].sort((a, b) => a.remainingStock - b.remainingStock);
+      const header = ['藥品代碼', '藥品名稱', '群組分類', '最佳模型', '使用變數', '狀態', '剩餘量警示', '預估下週用量(ŷ)', '動態安全庫存(Z×σ)', '所需藥量(ŷ+Z×σ)', '今日初始值', '預估下週剩餘量', '藥品基準量', '預估缺口/餘裕', '爬坡期備註'];
+      const rows = sortedRows.map(r => [
+        r.code,
+        `"${r.name}"`,
+        r.group,
+        r.model,
+        `"${r.modelVars}"`,
+        r.isShortage ? '預估缺藥' : '庫存充足',
+        r.isLowRemaining ? '剩餘量低於安全量' : '正常',
+        r.yHat,
+        r.safetyStock,
+        r.requiredTotal,
+        r.initialStock,
+        r.remainingStock,
+        r.stockBase,
+        r.gap,
+        `"${r.rampNote}"`
+      ].join(','));
+      const csvContent = '\uFEFF' + [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `全院96項納入分析藥品清單_含爬坡期備註_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`已匯出全部 ${currentCalculatedRows.length} 項藥品清單（含 8 項爬坡期備註）`, 'success');
+    }
+
+    function downloadImportTemplateCSV() {
+      const header = ['藥品代碼', '基準量', '安全量', '庫存量', '上週消耗量', '上2週消耗量', '上3週消耗量'];
+      const rows = CORE_DRUGS.map(d => {
+        const s = (typeof d.customSafety === 'number') ? d.customSafety : Math.round(globalZ * d.sigma);
+        const inv = (typeof d.initialStock === 'number') ? d.initialStock : d.stockBase;
+        const l1 = (typeof d.lastWeekQty === 'number') ? d.lastWeekQty : d.baseMean;
+        const l2 = (typeof d.lag2Qty === 'number') ? d.lag2Qty : d.baseMean;
+        const l3 = (typeof d.lag3Qty === 'number') ? d.lag3Qty : d.baseMean;
+        return [d.code, d.stockBase, s, inv, l1, l2, l3].join(',');
+      });
+      const csvContent = '\uFEFF' + [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `藥品初始資料與上週消耗量_匯入範本.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('已下載「初始資料與上週消耗量」匯入範本 CSV', 'info');
+    }
+
+    function handleImportStockCSV(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const text = String(e.target.result || '').replace(/^\uFEFF/, '');
+          const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+          if (lines.length < 2) {
+            showToast('CSV 檔案內容為空或缺少資料列', 'warning');
+            return;
+          }
+
+          const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
+          const codeIdx = headers.findIndex(h => h.includes('代碼') || h.toLowerCase() === 'code');
+          const baseIdx = headers.findIndex(h => h.includes('基準') || h.toLowerCase().includes('base'));
+          const safeIdx = headers.findIndex(h => h.includes('安全') || h.toLowerCase().includes('safe'));
+          const initIdx = headers.findIndex(h => h.includes('初始') || h.includes('庫存') || h.toLowerCase().includes('init') || h.toLowerCase().includes('stock'));
+          const lag1Idx = headers.findIndex(h => h.includes('上週') || h.includes('上周') || h.toLowerCase().includes('lag1') || h.toLowerCase() === 'y_t-1');
+          const lag2Idx = headers.findIndex(h => h.includes('上2週') || h.includes('上2周') || h.toLowerCase().includes('lag2'));
+          const lag3Idx = headers.findIndex(h => h.includes('上3週') || h.includes('上3周') || h.toLowerCase().includes('lag3'));
+
+          if (codeIdx === -1) {
+            showToast('找不到「藥品代碼」欄位，請確認 CSV 標題列', 'error');
+            return;
+          }
+
+          const drugMap = {};
+          CORE_DRUGS.forEach((d, i) => { drugMap[d.code.trim().toUpperCase()] = i; });
+
+          let updatedCount = 0;
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split(',').map(c => c.replace(/"/g, '').trim());
+            const codeKey = (cols[codeIdx] || '').toUpperCase();
+            if (!codeKey || !(codeKey in drugMap)) continue;
+            const target = CORE_DRUGS[drugMap[codeKey]];
+            let changed = false;
+            if (baseIdx !== -1 && cols[baseIdx] !== undefined && cols[baseIdx] !== '') {
+              const v = parseInt(cols[baseIdx], 10);
+              if (!isNaN(v) && v >= 0) { target.stockBase = v; changed = true; }
+            }
+            if (safeIdx !== -1 && cols[safeIdx] !== undefined && cols[safeIdx] !== '') {
+              const v = parseInt(cols[safeIdx], 10);
+              if (!isNaN(v) && v >= 0) { target.customSafety = v; changed = true; }
+            }
+            if (initIdx !== -1 && cols[initIdx] !== undefined && cols[initIdx] !== '') {
+              const v = parseInt(cols[initIdx], 10);
+              if (!isNaN(v) && v >= 0) { target.initialStock = v; changed = true; }
+            }
+            if (lag1Idx !== -1 && cols[lag1Idx] !== undefined && cols[lag1Idx] !== '') {
+              const v = parseFloat(cols[lag1Idx]);
+              if (!isNaN(v) && v >= 0) { target.lastWeekQty = v; changed = true; }
+            }
+            if (lag2Idx !== -1 && cols[lag2Idx] !== undefined && cols[lag2Idx] !== '') {
+              const v = parseFloat(cols[lag2Idx]);
+              if (!isNaN(v) && v >= 0) { target.lag2Qty = v; changed = true; }
+            }
+            if (lag3Idx !== -1 && cols[lag3Idx] !== undefined && cols[lag3Idx] !== '') {
+              const v = parseFloat(cols[lag3Idx]);
+              if (!isNaN(v) && v >= 0) { target.lag3Qty = v; changed = true; }
+            }
+            if (changed) updatedCount++;
+          }
+
+          if (updatedCount > 0) {
+            updateScenario();
+            showToast(`匯入成功！已更新 ${updatedCount} 項藥品的初始資料與上週消耗量`, 'success');
+          } else {
+            showToast('未比對到任何相符的藥品代碼，請確認 CSV 內容', 'warning');
+          }
+        } catch (err) {
+          showToast('CSV 解析失敗，請確認檔案編碼為 UTF-8', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    async function fetchNextWeekWeather() {
+      const btn = document.getElementById('btn-fetch-weather');
+      const badge = document.getElementById('weather-status-badge');
+      const keyInput = document.getElementById('cwa-api-key');
+      const apiKey = (keyInput.value || localStorage.getItem('cwa_api_key') || DEFAULT_CWA_API_KEY || '').trim();
+
+      if (!apiKey) {
+        badge.classList.remove('hidden', 'bg-teal-50', 'text-teal-700', 'border-teal-200');
+        badge.classList.add('bg-amber-50', 'text-amber-800', 'border-amber-200');
+        badge.textContent = '⚠️ 尚未設定 CWA API Key（請於輸入框貼上，或在程式碼內填入 DEFAULT_CWA_API_KEY）';
+        showToast('請先至 opendata.cwa.gov.tw 免費申請並貼上 API Key', 'warning');
+        keyInput.focus();
+        return;
+      }
+
+      if (keyInput.value.trim()) {
+        localStorage.setItem('cwa_api_key', apiKey);
+      }
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '⏳ 正在抓取氣象署臺中預報...';
+
+      const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-D0047-091?Authorization=${encodeURIComponent(apiKey)}&locationName=${encodeURIComponent('臺中市')}`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+
+        const loc = json?.records?.Locations?.[0]?.Location?.[0] || json?.records?.locations?.[0]?.location?.[0];
+        if (!loc) throw new Error('找不到臺中市預報資料');
+
+        const elements = loc.WeatherElement || loc.weatherElement || [];
+        const getVals = (names, valueKeys) => {
+          const el = elements.find(e => names.includes(e.ElementName || e.elementName));
+          if (!el) return [];
+          const times = el.Time || el.time || [];
+          return times.map(t => {
+            const vObj = t.ElementValue?.[0] || t.elementValue?.[0] || {};
+            let raw;
+            for (const k of valueKeys) {
+              if (vObj[k] !== undefined && vObj[k] !== null && vObj[k] !== '') {
+                raw = vObj[k];
+                break;
+              }
+            }
+            if (raw === undefined) {
+              // 最後防呆：直接取該物件第一個數值
+              const firstVal = Object.values(vObj)[0];
+              raw = firstVal;
+            }
+            return parseFloat(raw);
+          }).filter(v => !isNaN(v));
+        };
+
+        const avgTemps = getVals(['平均溫度', 'T'], ['Temperature', 'AverageTemperature', 'value']);
+        const maxTemps = getVals(['最高溫度', 'MaxT'], ['MaxTemperature', 'Temperature', 'value']);
+        const minTemps = getVals(['最低溫度', 'MinT'], ['MinTemperature', 'Temperature', 'value']);
+        const humids = getVals(['平均相對濕度', 'RH'], ['RelativeHumidity', 'value']);
+
+        const avgTemp = avgTemps.length ? (avgTemps.reduce((a, b) => a + b, 0) / avgTemps.length) : 20;
+        const maxTemp = maxTemps.length ? Math.max(...maxTemps) : avgTemp + 4;
+        const minTemp = minTemps.length ? Math.min(...minTemps) : avgTemp - 4;
+        const tempRange = maxTemp - minTemp;
+        const avgHumid = humids.length ? (humids.reduce((a, b) => a + b, 0) / humids.length) : 75;
+        const timeCount = Math.max(avgTemps.length, maxTemps.length, minTemps.length);
+
+        document.getElementById('sim-temp').value = Math.max(10, Math.min(32, avgTemp)).toFixed(1);
+        document.getElementById('sim-diff').value = Math.max(3, Math.min(16, tempRange)).toFixed(1);
+        document.getElementById('sim-humid').value = Math.max(45, Math.min(95, Math.round(avgHumid)));
+
+        badge.classList.remove('hidden', 'bg-amber-50', 'text-amber-800', 'border-amber-200');
+        badge.classList.add('bg-teal-50', 'text-teal-700', 'border-teal-200');
+        badge.textContent = `✅ 氣象署臺中市 7 日預報（${timeCount} 筆時段）：均溫 ${avgTemp.toFixed(1)}°C / 溫差 ${tempRange.toFixed(1)}°C / 溼度 ${Math.round(avgHumid)}%`;
+
+        updateScenario();
+        showToast(`已更新氣象署臺中市未來 7 天預報（共 ${timeCount} 筆時段）！均溫 ${avgTemp.toFixed(1)}°C，溫差 ${tempRange.toFixed(1)}°C`, 'success');
+      } catch (err) {
+        badge.classList.remove('hidden', 'bg-teal-50', 'text-teal-700', 'border-teal-200');
+        badge.classList.add('bg-amber-50', 'text-amber-800', 'border-amber-200');
+        badge.textContent = '⚠️ 無法連線至氣象署 API（請確認金鑰正確，或下載 HTML 於本機瀏覽器開啟）';
+        showToast('氣象署 API 讀取失敗，請確認 API Key 或網路連線', 'warning');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    }
+
+    function syncWeeksInput(val) {
+      document.getElementById('new-weeks-num').value = val;
+      document.getElementById('new-weeks-label').textContent = `${val} 週`;
+      classifyNewDrug();
+    }
+
+    function syncWeeksSlider(val) {
+      const clamped = Math.max(0, Math.min(156, parseInt(val, 10) || 0));
+      document.getElementById('new-weeks').value = clamped;
+      document.getElementById('new-weeks-label').textContent = `${clamped} 週`;
+      classifyNewDrug();
+    }
+
+    function loadClassifierPreset(type) {
+      if (type === 'ramp') {
+        document.getElementById('new-code').value = 'NAP02';
+        document.getElementById('new-name').value = 'Naproxen tab 250mg';
+        syncWeeksSlider(13);
+        document.getElementById('new-mean').value = 3331.6;
+        document.getElementById('new-std').value = 850;
+        document.getElementById('new-corr').value = 0.15;
+      } else if (type === 'weather') {
+        document.getElementById('new-code').value = 'NEW_ABX';
+        document.getElementById('new-name').value = 'Respira-Cap 500mg';
+        syncWeeksSlider(120);
+        document.getElementById('new-mean').value = 2850;
+        document.getElementById('new-std').value = 920;
+        document.getElementById('new-corr').value = 0.42;
+      } else if (type === 'stable') {
+        document.getElementById('new-code').value = 'CHR_01';
+        document.getElementById('new-name').value = 'DailyCare tab 10mg';
+        syncWeeksSlider(140);
+        document.getElementById('new-mean').value = 4600;
+        document.getElementById('new-std').value = 1100;
+        document.getElementById('new-corr').value = 0.14;
+      } else if (type === 'rare') {
+        document.getElementById('new-code').value = 'RARE_99';
+        document.getElementById('new-name').value = 'Orphan inj 5mg';
+        syncWeeksSlider(90);
+        document.getElementById('new-mean').value = 12;
+        document.getElementById('new-std').value = 14;
+        document.getElementById('new-corr').value = 0.12;
+      }
+      document.getElementById('new-corr-label').textContent = Number(document.getElementById('new-corr').value).toFixed(2);
+      classifyNewDrug();
+    }
+
+    function classifyNewDrug() {
+      const code = document.getElementById('new-code').value.trim() || 'NEW01';
+      const name = document.getElementById('new-name').value.trim() || '未命名新藥';
+      const weeks = Math.max(0, parseInt(document.getElementById('new-weeks').value, 10) || 0);
+      const mean = Math.max(0.1, parseFloat(document.getElementById('new-mean').value) || 0.1);
+      const std = Math.max(0, parseFloat(document.getElementById('new-std').value) || 0);
+      const absR = parseFloat(document.getElementById('new-corr').value) || 0;
+
+      const cv = std / mean;
+      const logMean = Math.log10(mean + 1);
+      const bufferPct = 1.645 * cv * 100;
+
+      document.getElementById('new-cv-display').textContent = `${(cv * 100).toFixed(1)}%`;
+      document.getElementById('cls-drug-subtitle').textContent = `${code} ｜ ${name}（有效週數：${weeks} 週，CV：${(cv * 100).toFixed(1)}%，|r|：${absR.toFixed(2)}）`;
+      document.getElementById('cls-buffer').textContent = `+${bufferPct.toFixed(1)}%`;
+
+      const pct52 = Math.min(100, (weeks / 52) * 100);
+      document.getElementById('cls-progress-bar').style.width = `${pct52}%`;
+      document.getElementById('cls-progress-text').textContent = `${weeks} / 52 週 (${pct52.toFixed(1)}%)`;
+
+      const countdown = Math.max(0, 52 - weeks);
+      document.getElementById('cls-countdown').textContent = countdown > 0 ? `再累積 ${countdown} 週` : '已達標（可納入建模）';
+
+      const distRows = KMEANS_CENTERS.map(c => {
+        const dist = Math.sqrt(
+          Math.pow((logMean - c.logMean) / 1.5, 2) +
+          Math.pow((absR - c.absR) / 0.15, 2) +
+          Math.pow((cv - c.cv) / 0.4, 2)
+        );
+        return { ...c, dist };
+      }).sort((a, b) => a.dist - b.dist);
+
+      const card = document.getElementById('cls-result-card');
+      const title = document.getElementById('cls-group-title');
+      const badge = document.getElementById('cls-stage-badge');
+      const exp = document.getElementById('cls-explanation');
+      const strat = document.getElementById('cls-strategy');
+      const bar = document.getElementById('cls-progress-bar');
+
+      if (weeks < 52) {
+        card.className = 'bg-white rounded-2xl p-6 card-shadow border-2 border-amber-400 space-y-4';
+        title.textContent = '【新藥爬坡保護期 / SMA3 過渡組】';
+        title.className = 'text-xl sm:text-2xl font-bold text-amber-700 mt-1';
+        badge.textContent = '第一階段攔截 (<52週)';
+        badge.className = 'text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 self-start';
+        exp.textContent = `此藥品有效歷史週數僅 ${weeks} 週（未滿 52 週完整四季數據），建議先以傳統 3 週移動平均（SMA3）搭配動態安全緩衝過渡，再累積 ${countdown} 週後自動切換納入正式分群與建模。`;
+        strat.textContent = 'SMA3 過渡（暫停氣象迴歸）';
+        bar.className = 'h-full bg-amber-500 rounded-full transition-all duration-300';
+      } else {
+        const best = distRows[0];
+        card.className = 'bg-white rounded-2xl p-6 card-shadow border-2 border-emerald-500 space-y-4';
+        title.textContent = `【${best.name}】`;
+        title.className = `text-xl sm:text-2xl font-bold mt-1 ${best.color}`;
+        badge.textContent = '第二階段：K-Means++ 分群完成';
+        badge.className = 'text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 self-start';
+        exp.textContent = `此藥品已具備完整四季週期（${weeks} 週 ≥ 52 週）。經標準化特徵距離比對（Log10 週均量 ${logMean.toFixed(2)}、|r| = ${absR.toFixed(2)}、CV = ${(cv * 100).toFixed(1)}%），與「${best.name}」最接近（特徵距離 ${best.dist.toFixed(2)}）。`;
+        strat.textContent = best.strategy;
+        bar.className = 'h-full bg-emerald-500 rounded-full transition-all duration-300';
+      }
+
+      document.getElementById('kmeans-distance-tbody').innerHTML = distRows.map((r, i) => `
+        <tr class="${i === 0 && weeks >= 52 ? 'bg-emerald-50/70 font-semibold' : ''}">
+          <td class="py-2.5 px-3">${r.name} ${i === 0 && weeks >= 52 ? '<span class="ml-1 text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded">最接近</span>' : ''}</td>
+          <td class="py-2.5 px-3 text-right">${r.mean.toLocaleString()}</td>
+          <td class="py-2.5 px-3 text-right">${r.absR.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right">${(r.cv * 100).toFixed(1)}%</td>
+          <td class="py-2.5 px-3 text-right font-mono">${r.dist.toFixed(3)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function initLogDrugSelector() {
+      const sel = document.getElementById('log-drug');
+      sel.innerHTML = CORE_DRUGS.map(d => `<option value="${d.code}">${d.code} ${d.name}</option>`).join('') +
+        '<option value="ERT01">ERT01 Ertapenem inj 1Gm [爬坡51週]</option>';
+    }
+
+    function loadRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveRecords(records) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function addWeeklyRecord(e) {
+      e.preventDefault();
+      const rec = {
+        week: document.getElementById('log-week').value.trim(),
+        drug: document.getElementById('log-drug').value,
+        qty: parseFloat(document.getElementById('log-qty').value) || 0,
+        days: parseInt(document.getElementById('log-days').value, 10),
+        preHoliday: parseInt(document.getElementById('log-prehol').value, 10),
+        temp: parseFloat(document.getElementById('log-temp').value) || 0,
+        tempDiff: parseFloat(document.getElementById('log-diff').value) || 0,
+        createdAt: new Date().toLocaleString('zh-TW', { hour12: false })
+      };
+      const records = loadRecords();
+      records.unshift(rec);
+      saveRecords(records);
+      renderRecordsTable();
+      showToast(`已成功登錄 ${rec.week} / ${rec.drug} 消耗量 (${rec.qty.toLocaleString()})`, 'success');
+    }
+
+    function renderRecordsTable() {
+      const records = loadRecords();
+      document.getElementById('stat-record-count').textContent = records.length;
+      document.getElementById('table-count-label').textContent = `共 ${records.length} 筆`;
+
+      const tbody = document.getElementById('records-tbody');
+      if (records.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400">目前尚無新增紀錄，請由上方表單登錄本週真實消耗資料。</td></tr>';
+        return;
+      }
+      tbody.innerHTML = records.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 font-mono font-semibold text-navy">${r.week}</td>
+          <td class="py-2.5 px-3 font-semibold">${r.drug}</td>
+          <td class="py-2.5 px-3 text-right font-mono">${Number(r.qty).toLocaleString()}</td>
+          <td class="py-2.5 px-3 text-center">${r.days} 天</td>
+          <td class="py-2.5 px-3 text-center">${r.preHoliday === 1 ? '<span class="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded font-semibold">是</span>' : '否'}</td>
+          <td class="py-2.5 px-3 text-right font-mono">${r.temp.toFixed(1)}</td>
+          <td class="py-2.5 px-3 text-right font-mono">${r.tempDiff.toFixed(1)}</td>
+          <td class="py-2.5 px-3 text-right text-slate-400">${r.createdAt}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportRecordsCSV() {
+      const records = loadRecords();
+      if (records.length === 0) {
+        showToast('目前沒有可匯出的紀錄！', 'warning');
+        return;
+      }
+      const header = ['週次代碼', '藥品代碼', '實際消耗量', '本週實際開診天數', '是否連假前一週', '平均氣溫(C)', '週極端溫差(C)', '登錄時間'];
+      const rows = records.map(r => [r.week, r.drug, r.qty, r.days, r.preHoliday, r.temp, r.tempDiff, `"${r.createdAt}"`].join(','));
+      const csvContent = '\uFEFF' + [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `藥品每週持續收集資料_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`已匯出 ${records.length} 筆資料為 CSV 檔案`, 'success');
+    }
+
+    function clearRecords() {
+      const records = loadRecords();
+      if (records.length === 0) {
+        showToast('目前已經是空的紀錄表', 'info');
+        return;
+      }
+      localStorage.removeItem(STORAGE_KEY);
+      renderRecordsTable();
+      document.getElementById('retrain-badge').textContent = '已清空紀錄';
+      document.getElementById('retrain-badge').className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600';
+      document.getElementById('stat-new-sigma').textContent = '基準 σ';
+      document.getElementById('stat-new-nrmse').textContent = '基準 NRMSE';
+      document.getElementById('retrain-progress-bar').style.width = '98%';
+      document.getElementById('retrain-progress-text').textContent = '51 / 52 週（差 1 週滿一年）';
+      showToast('已清空本機測試紀錄', 'info');
+    }
+
+    function triggerIncrementalRetrain() {
+      const records = loadRecords();
+      const count = records.length;
+      const improvementFactor = Math.min(0.18, 0.02 + count * 0.015);
+      const simSigma = (545 * (1 - improvementFactor)).toFixed(1);
+      const simNrmse = (7.4 * (1 - improvementFactor * 0.85)).toFixed(2);
+
+      document.getElementById('retrain-badge').textContent = count > 0 ? `已完成增量重訓練（+${count} 筆）` : '已完成基準模型校準';
+      document.getElementById('retrain-badge').className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+      document.getElementById('stat-new-sigma').textContent = `${simSigma}（AC960 模擬）`;
+      document.getElementById('stat-new-nrmse').textContent = `${simNrmse}%（↓ ${(improvementFactor * 85).toFixed(1)}%）`;
+
+      const newErtWeeks = Math.min(52, 51 + count);
+      const ertPct = (newErtWeeks / 52) * 100;
+      document.getElementById('retrain-progress-bar').style.width = `${ertPct}%`;
+      document.getElementById('retrain-progress-text').textContent = newErtWeeks >= 52
+        ? '52 / 52 週（已滿四季，可正式轉入氣象模型！）'
+        : `${newErtWeeks} / 52 週`;
+
+      showToast(count > 0 ? `增量重訓練完成！已整合 ${count} 筆最新週資料` : '已完成基準校準（建議先新增幾筆週資料再測試）', 'success');
+    }
+
+    function renderModelDistChart() {
+      const ctx = document.getElementById('modelDistChart').getContext('2d');
+      if (modelDistChartInstance) modelDistChartInstance.destroy();
+      modelDistChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Hybrid 混合模型', 'SMA3 傳統3週均線', 'RF 隨機森林', 'Poly 多項式迴歸', 'OLS 複線性迴歸'],
+          datasets: [{
+            label: '藥品項數（合計 88 項）',
+            data: [51, 20, 11, 5, 1],
+            backgroundColor: ['#1B365D', '#94A3B8', '#0D9488', '#7C3AED', '#D97706'],
+            borderRadius: 8,
+            barPercentage: 0.65
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.parsed.y} 項 (${((ctx.parsed.y / 88) * 100).toFixed(1)}%)`
+              }
+            }
+          },
+          scales: {
+            y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { stepSize: 10 } },
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedKey = localStorage.getItem('cwa_api_key');
+      if (savedKey) document.getElementById('cwa-api-key').value = savedKey;
+      initLogDrugSelector();
+      updateScenario();
+      classifyNewDrug();
+      renderRecordsTable();
+    });
+  </script>
+</body>
+</html>
