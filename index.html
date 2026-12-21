@@ -472,14 +472,14 @@
     };
 
     const DEFAULT_CORE_DRUGS = [
-      { code: 'TAP03', name: '2.25Gm Tapimycin inj', unit: 'VIAL', model: 'Hybrid', y1: 3500, y2: 3420, y3: 3440, initialStock: 3600, stockBase: 4100, safetyOverride: null, sigma: 210, tempCoef: 25, rangeCoef: 10, humCoef: 2, history: [3100,3250,3300,3420,3440,3500] },
-      { code: 'DP380', name: 'Promostan inj 20mcg', unit: 'VIAL', model: 'Hybrid', y1: 220, y2: 205, y3: 200, initialStock: 260, stockBase: 320, safetyOverride: null, sigma: 28, tempCoef: -6, rangeCoef: 4, humCoef: 0, history: [190,210,200,205,220] },
-      { code: 'EPI02', name: 'Epinephrine inj 1mg-VPP', unit: 'AMP', model: 'RF', y1: 470, y2: 450, y3: 440, initialStock: 520, stockBase: 600, safetyOverride: null, sigma: 40, tempCoef: -3, rangeCoef: 2, humCoef: -1, history: [420,440,450,470] },
-      { code: 'TAZ01', name: 'Tazocin inj 2Gm/250mg', unit: 'VIAL', model: 'Hybrid', y1: 2950, y2: 2860, y3: 2845, initialStock: 3100, stockBase: 3500, safetyOverride: null, sigma: 185, tempCoef: 18, rangeCoef: 8, humCoef: 1, history: [2700,2800,2845,2860,2950] },
-      { code: 'NOR02', name: 'Norepinephrine inj 4mg/4mL', unit: 'AMP', model: 'OLS', y1: 1210, y2: 1180, y3: 1195, initialStock: 1300, stockBase: 1600, safetyOverride: null, sigma: 95, tempCoef: -8, rangeCoef: 5, humCoef: 0, history: [1100,1150,1195,1180,1210] },
-      { code: 'HIR02', name: 'Hiros S.R.M. cap 5/120mg', unit: 'CAP', model: 'Poly', y1: 1920, y2: 1850, y3: 1865, initialStock: 2100, stockBase: 2500, safetyOverride: null, sigma: 130, tempCoef: -12, rangeCoef: 14, humCoef: 2, history: [1700,1800,1865,1850,1920] },
-      { code: 'ACE05', name: 'Acetaminophen tab 500mg', unit: 'TAB', model: 'SMA3', y1: 4200, y2: 4100, y3: 4150, initialStock: 5000, stockBase: 6000, safetyOverride: null, sigma: 220, tempCoef: 0, rangeCoef: 0, humCoef: 0, history: [4000,4150,4100,4200] },
-      { code: 'AC960', name: 'CefadroxiL cap 500mg', unit: 'CAP', model: 'Hybrid', y1: 1450, y2: 1400, y3: 1420, initialStock: 1550, stockBase: 1850, safetyOverride: null, sigma: 90, tempCoef: 10, rangeCoef: 6, humCoef: 0, history: [1300,1420,1400,1450] }
+      { code: 'TAP03', name: '2.25Gm Tapimycin inj', unit: 'VIAL', model: 'Hybrid', y1: 3500, y2: 3420, y3: 3440, initialStock: 3600, stockBase: 4100, safetyAmount: 400, safetyOverride: null, sigma: 210, tempCoef: 25, rangeCoef: 10, humCoef: 2, history: [3100,3250,3300,3420,3440,3500] },
+      { code: 'DP380', name: 'Promostan inj 20mcg', unit: 'VIAL', model: 'Hybrid', y1: 220, y2: 205, y3: 200, initialStock: 260, stockBase: 320, safetyAmount: 40, safetyOverride: null, sigma: 28, tempCoef: -6, rangeCoef: 4, humCoef: 0, history: [190,210,200,205,220] },
+      { code: 'EPI02', name: 'Epinephrine inj 1mg-VPP', unit: 'AMP', model: 'RF', y1: 470, y2: 450, y3: 440, initialStock: 520, stockBase: 600, safetyAmount: 60, safetyOverride: null, sigma: 40, tempCoef: -3, rangeCoef: 2, humCoef: -1, history: [420,440,450,470] },
+      { code: 'TAZ01', name: 'Tazocin inj 2Gm/250mg', unit: 'VIAL', model: 'Hybrid', y1: 2950, y2: 2860, y3: 2845, initialStock: 3100, stockBase: 3500, safetyAmount: 350, safetyOverride: null, sigma: 185, tempCoef: 18, rangeCoef: 8, humCoef: 1, history: [2700,2800,2845,2860,2950] },
+      { code: 'NOR02', name: 'Norepinephrine inj 4mg/4mL', unit: 'AMP', model: 'OLS', y1: 1210, y2: 1180, y3: 1195, initialStock: 1300, stockBase: 1600, safetyAmount: 150, safetyOverride: null, sigma: 95, tempCoef: -8, rangeCoef: 5, humCoef: 0, history: [1100,1150,1195,1180,1210] },
+      { code: 'HIR02', name: 'Hiros S.R.M. cap 5/120mg', unit: 'CAP', model: 'Poly', y1: 1920, y2: 1850, y3: 1865, initialStock: 2100, stockBase: 2500, safetyAmount: 200, safetyOverride: null, sigma: 130, tempCoef: -12, rangeCoef: 14, humCoef: 2, history: [1700,1800,1865,1850,1920] },
+      { code: 'ACE05', name: 'Acetaminophen tab 500mg', unit: 'TAB', model: 'SMA3', y1: 4200, y2: 4100, y3: 4150, initialStock: 5000, stockBase: 6000, safetyAmount: 500, safetyOverride: null, sigma: 220, tempCoef: 0, rangeCoef: 0, humCoef: 0, history: [4000,4150,4100,4200] },
+      { code: 'AC960', name: 'CefadroxiL cap 500mg', unit: 'CAP', model: 'Hybrid', y1: 1450, y2: 1400, y3: 1420, initialStock: 1550, stockBase: 1850, safetyAmount: 150, safetyOverride: null, sigma: 90, tempCoef: 10, rangeCoef: 6, humCoef: 0, history: [1300,1420,1400,1450] }
     ];
 
     const DEFAULT_MERGE_RULES = [
@@ -818,13 +818,16 @@
           }
         }
         pred = Math.max(0, Math.round(pred));
-        const safety = d.safetyOverride != null && isFinite(d.safetyOverride) ? Math.round(d.safetyOverride) : Math.round(z * Number(d.sigma || 0));
+        // 安全庫存 (Z × σ)：用於計算下週所需藥量 = ŷ + 安全庫存
+        const safety = Math.round(z * Number(d.sigma || 0));
         const required = pred + safety;
         const initStock = Number(d.initialStock || 0);
         const remaining = initStock - pred;
-        const threshold = base + safety;
+        // 安全量：來自「藥品基準量檔案」內匯入的安全存量（不可與 Z×σ 混用）
+        const safetyAmount = Math.max(0, Math.round(Number(d.safetyAmount ?? d.safetyOverride ?? 0)));
+        const threshold = base + safetyAmount;
         const gap = required - threshold;
-        rows.push({ ...d, pred, safety, required, initStock, remaining, threshold, gap, base, status: gap > 0 ? 'shortage' : 'safe' });
+        rows.push({ ...d, pred, safety, safetyAmount, required, initStock, remaining, threshold, gap, base, status: gap > 0 ? 'shortage' : 'safe' });
       });
 
       document.getElementById('excludedZeroCount').textContent = String(excludedCount);
@@ -873,7 +876,7 @@
                     <th class="p-3 text-right">今日初始值 (庫存)</th>
                     <th class="p-3 text-right">預估下週剩餘量</th>
                     <th class="p-3 text-right">藥品基準量</th>
-                    <th class="p-3 text-right">安全量<div class="text-[10px] font-normal text-slate-400">基準+安全門檻</div></th>
+                    <th class="p-3 text-right">安全量 (匯入檔)<div class="text-[10px] font-normal text-slate-400">基準+安全門檻</div></th>
                     <th class="p-3 text-right">預估缺口 / 餘裕<div class="text-[10px] font-normal text-slate-400">所需 - (基準+安全)</div></th>
                   </tr>
                 </thead>
@@ -896,8 +899,8 @@
                       <td class="p-3 text-right font-bold tabular-nums text-slate-700">${r.remaining.toLocaleString()}</td>
                       <td class="p-3 text-right"><input type="number" value="${r.base}" onchange="updateDrugInline('${r.code}','stockBase',this.value)" class="w-24 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold tabular-nums" /></td>
                       <td class="p-3 text-right tabular-nums">
-                        <div class="font-bold text-slate-800">${r.safety.toLocaleString()}</div>
-                        <div class="text-[10px] text-slate-400">門檻 ${r.threshold.toLocaleString()}</div>
+                        <input type="number" value="${r.safetyAmount}" onchange="updateDrugInline('${r.code}','safetyAmount',this.value)" class="w-20 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold tabular-nums" />
+                        <div class="text-[10px] text-slate-400 mt-0.5">門檻 ${r.threshold.toLocaleString()}</div>
                       </td>
                       <td class="p-3 text-right font-black tabular-nums ${r.gap > 0 ? 'text-rose-700' : 'text-emerald-700'}">${r.gap > 0 ? '缺口 +' + r.gap.toLocaleString() : '餘裕 ' + Math.abs(r.gap).toLocaleString()}</td>
                     </tr>
@@ -922,8 +925,14 @@
     function exportShortageCSV() {
       const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
       if (!list.length) return showToast('目前沒有缺藥預警品項', true);
-      downloadCSV('缺藥請購清單.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量','基準+安全','缺口','預報氣象區間','上週觀測/歷史區間'],
-        list.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safety, r.threshold, r.gap, lastWeatherTimeRange, lastObsTimeRange]));
+      downloadCSV('缺藥請購清單.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量(匯入檔)','基準+安全','缺口','預報氣象區間','上週觀測/歷史區間'],
+        list.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.threshold, r.gap, lastWeatherTimeRange, lastObsTimeRange]));
+    }
+
+    function exportAllCSV() {
+      if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
+      downloadCSV('藥品庫存預警總表.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量(匯入檔)','基準+安全','缺口或餘裕','狀態','預報氣象區間','上週觀測/歷史區間'],
+        cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞', lastWeatherTimeRange, lastObsTimeRange]));
     }
 
     function exportAllCSV() {
@@ -1030,7 +1039,7 @@
         const cName = findCol(header, ['藥名','品名','商品名','代表商品名','藥品名稱','name']);
         const cInit = findCol(header, ['今日初始','庫存','結存','stock']);
         const cBase = findCol(header, ['基準量','基準','base']);
-        const cSafe = findCol(header, ['安全量','安全庫存','safe']);
+        const cSafe = findCol(header, ['安全存量','安全量','安全庫存','safe']);
         if (cCode < 0) return showToast('找不到藥碼欄位（支援：藥品5碼、藥碼、藥品、代碼）', true);
 
         let updated = 0;
@@ -1042,7 +1051,7 @@
           if (cName >= 0 && r[cName]) target.name = String(r[cName]);
           if (cInit >= 0) target.initialStock = Math.max(0, Number(r[cInit]) || 0);
           if (cBase >= 0) target.stockBase = Math.max(0, Number(r[cBase]) || 0);
-          if (cSafe >= 0 && r[cSafe] !== '') target.safetyOverride = Math.max(0, Number(r[cSafe]) || 0);
+          if (cSafe >= 0 && r[cSafe] !== '') target.safetyAmount = Math.max(0, Number(r[cSafe]) || 0);
           updated++;
         });
 
