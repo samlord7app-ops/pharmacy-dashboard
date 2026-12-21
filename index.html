@@ -45,8 +45,8 @@
         <input id="gasUrlInput" type="text" placeholder="貼上 https://script.google.com/macros/s/.../exec"
           onchange="saveGasUrl()"
           class="flex-1 min-w-[220px] max-w-md rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500" />
-        <button onclick="loadFromCloud()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition whitespace-nowrap">☁️ 讀取雲端最新資料</button>
-        <button onclick="saveToCloud()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition whitespace-nowrap">☁️ 儲存到雲端</button>
+        <button id="btnLoadCloud" onclick="loadFromCloud()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition whitespace-nowrap">☁️ 讀取雲端最新資料</button>
+        <button id="btnSaveCloud" onclick="saveToCloud()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition whitespace-nowrap">☁️ 儲存到雲端</button>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button onclick="exportBackupJSON()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition whitespace-nowrap">💾 備份完整資料 (JSON)</button>
@@ -514,6 +514,20 @@
     let hasRunAnalysis = false;
     let lastAnalyzedAt = null;
     let cachedAnalysisRows = [];
+
+    // 補回全域提示訊息函式 (避免任何按鈕按下去沒反應)
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = `fixed bottom-6 right-6 z-50 max-w-md rounded-xl px-5 py-3.5 text-sm font-bold text-white shadow-xl border transition-all ${
+        isError ? 'bg-rose-700 border-rose-500' : 'bg-slate-900 border-slate-700'
+      }`;
+      el.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 3500);
+    }
 
     // 計算並格式化預估目標週次（優先採用預報區間起始日，否則以下週一至週日為基準）
     function getISOWeekString(d) {
@@ -1276,17 +1290,68 @@
     function saveGasUrl() { localStorage.setItem(STORAGE_KEY_GAS_URL, document.getElementById('gasUrlInput').value.trim()); }
 
     async function saveToCloud() {
-      const url = document.getElementById('gasUrlInput').value.trim();
-      if (!url) return showToast('請先貼上 Google Apps Script 網址', true);
+      const url = (document.getElementById('gasUrlInput')?.value || '').trim();
+      if (!url) return showToast('請先貼上 Google Apps Script 網址（.../exec）', true);
+      const btn = document.getElementById('btnSaveCloud');
+      const oldText = btn ? btn.textContent : '☁️ 儲存到雲端';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 儲存中...'; btn.classList.add('opacity-70'); }
       try {
         saveAllState();
-        const payload = { drugs: CORE_DRUGS, mergeRules: normalizeMergeRules(MERGE_RULES), importMeta: IMPORT_META, weatherState: getCurrentWeatherState(), weatherHistory: normalizeWeatherHistory(WEATHER_HISTORY), updatedAt: new Date().toLocaleString('zh-TW', { hour12: false }) };
-        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+        const payload = {
+          drugs: CORE_DRUGS,
+          mergeRules: normalizeMergeRules(MERGE_RULES),
+          importMeta: IMPORT_META,
+          weatherState: getCurrentWeatherState(),
+          weatherHistory: normalizeWeatherHistory(WEATHER_HISTORY),
+          updatedAt: new Date().toLocaleString('zh-TW', { hour12: false })
+        };
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
         let ok = res.ok;
         try { const json = await res.json(); if (json && json.status === 'ok') ok = true; } catch (_) {}
-        if (!ok) await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
-        showToast(`已同步儲存至雲端（併用 ${payload.mergeRules.length} 條、氣象歷史 ${payload.weatherHistory.length} 筆）`);
-      } catch (e) { showToast('雲端儲存失敗：' + e.message, true); }
+        if (!ok) {
+          await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+        }
+        showToast(`✅ 已同步儲存至雲端（藥品 ${payload.drugs.length} 項、併用 ${payload.mergeRules.length} 條、氣象歷史 ${payload.weatherHistory.length} 筆）`);
+      } catch (e) {
+        showToast('雲端儲存失敗：' + e.message, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = oldText; btn.classList.remove('opacity-70'); }
+      }
+    }
+
+    async function loadFromCloud() {
+      const url = (document.getElementById('gasUrlInput')?.value || '').trim();
+      if (!url) return showToast('請先貼上 Google Apps Script 網址（.../exec）', true);
+      const btn = document.getElementById('btnLoadCloud');
+      const oldText = btn ? btn.textContent : '☁️ 讀取雲端最新資料';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 讀取中...'; btn.classList.add('opacity-70'); }
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        const data = await res.json();
+        if (data.empty) return showToast('雲端試算表目前是空的', true);
+        if (Array.isArray(data.drugs)) CORE_DRUGS = data.drugs;
+        if (Array.isArray(data.mergeRules)) MERGE_RULES = normalizeMergeRules(data.mergeRules);
+        else if (Array.isArray(data.merge_rules)) MERGE_RULES = normalizeMergeRules(data.merge_rules);
+        if (data.importMeta) IMPORT_META = data.importMeta;
+        if (Array.isArray(data.weatherHistory)) WEATHER_HISTORY = normalizeWeatherHistory(data.weatherHistory);
+        else if (Array.isArray(data.weather_history)) WEATHER_HISTORY = normalizeWeatherHistory(data.weather_history);
+        if (data.weatherState) applyWeatherState(data.weatherState);
+        saveAllState(); renderMeta(); renderMergeRules(); updateScenario();
+        showToast(`✅ 已讀取雲端資料（藥品 ${CORE_DRUGS.length} 項、併用 ${MERGE_RULES.length} 條、氣象歷史 ${WEATHER_HISTORY.length} 筆）`);
+      } catch (e) {
+        showToast('雲端讀取失敗：請確認 GAS 已發布且權限為「所有人」', true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = oldText; btn.classList.remove('opacity-70'); }
+      }
     }
 
     async function loadFromCloud() {
