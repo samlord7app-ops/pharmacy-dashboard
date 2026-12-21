@@ -1234,13 +1234,20 @@
       try {
         const sheets = await readWorkbookRows(file);
         const rows = sheets[0].rows;
-        let hIdx = rows.findIndex(r => findCol(r, ['藥碼','藥品代碼','代碼','合併後代碼']) >= 0);
+        const codeKeywords = ['藥品5碼','藥碼','藥品代碼','合併後代碼','代碼','代號','藥品','code'];
+        let hIdx = -1;
+        for (let i = 0; i < Math.min(10, rows.length); i++) {
+          if (findCol(rows[i] || [], codeKeywords) >= 0) {
+            hIdx = i;
+            break;
+          }
+        }
         if (hIdx < 0) hIdx = 0;
         const header = rows[hIdx] || [];
-        const cCode = findCol(header, ['藥碼','藥品代碼','合併後代碼','代碼','code']);
-        const cName = findCol(header, ['藥名','品名','商品名','name']);
-        const cQty = findCol(header, ['消耗量','數量','qty','usage']);
-        if (cCode < 0) return showToast('找不到藥碼欄位', true);
+        const cCode = findCol(header, codeKeywords);
+        const cName = findCol(header, ['藥名','品名','商品名','代表商品名','藥品名稱','name']);
+        const cQty = findCol(header, ['消耗量','數量','用量','qty','usage']);
+        if (cCode < 0) return showToast('找不到藥碼欄位（支援：藥品5碼、藥碼、藥品、代碼）', true);
 
         const mergeMap = {};
         normalizeMergeRules(MERGE_RULES).forEach(r => { mergeMap[r.from] = r; });
@@ -1286,15 +1293,22 @@
       try {
         const sheets = await readWorkbookRows(file);
         const rows = sheets[0].rows;
-        let hIdx = rows.findIndex(r => findCol(r, ['藥碼','藥品代碼','代碼','合併後代碼']) >= 0);
+        const codeKeywords = ['藥品5碼','藥碼','藥品代碼','合併後代碼','代碼','代號','藥品','code'];
+        let hIdx = -1;
+        for (let i = 0; i < Math.min(10, rows.length); i++) {
+          if (findCol(rows[i] || [], codeKeywords) >= 0) {
+            hIdx = i;
+            break;
+          }
+        }
         if (hIdx < 0) hIdx = 0;
         const header = rows[hIdx] || [];
-        const cCode = findCol(header, ['藥碼','藥品代碼','合併後代碼','代碼','code']);
-        const cName = findCol(header, ['藥名','品名','商品名','name']);
+        const cCode = findCol(header, codeKeywords);
+        const cName = findCol(header, ['藥名','品名','商品名','代表商品名','藥品名稱','name']);
         const cInit = findCol(header, ['今日初始','庫存','結存','stock']);
         const cBase = findCol(header, ['基準量','基準','base']);
         const cSafe = findCol(header, ['安全量','安全庫存','safe']);
-        if (cCode < 0) return showToast('找不到藥碼欄位', true);
+        if (cCode < 0) return showToast('找不到藥碼欄位（支援：藥品5碼、藥碼、藥品、代碼）', true);
 
         let updated = 0;
         rows.slice(hIdx + 1).forEach(r => {
