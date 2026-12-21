@@ -529,6 +529,32 @@
       return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
     }
 
+    function fmtROCDate(d) {
+      return `${d.getFullYear() - 1911}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getLastWeekRangeROC() {
+      const now = new Date();
+      const day = now.getDay(); // 0=Sun, 1=Mon...
+      const diffToThisMon = day === 0 ? -6 : (1 - day);
+      const lastMon = new Date(now);
+      lastMon.setDate(now.getDate() + diffToThisMon - 7);
+      const lastSun = new Date(lastMon);
+      lastSun.setDate(lastMon.getDate() + 6);
+      return `${fmtROCDate(lastMon)}-${fmtROCDate(lastSun)}`;
+    }
+
+    function getNextWeekRangeROC() {
+      const now = new Date();
+      const day = now.getDay();
+      const diffToNextMon = day === 0 ? 1 : (8 - day);
+      const nextMon = new Date(now);
+      nextMon.setDate(now.getDate() + diffToNextMon);
+      const nextSun = new Date(nextMon);
+      nextSun.setDate(nextMon.getDate() + 6);
+      return `${fmtROCDate(nextMon)}-${fmtROCDate(nextSun)}`;
+    }
+
     function updateForecastContextDisplay(customStartDate = null) {
       let baseDate = customStartDate ? new Date(customStartDate) : new Date();
       if (isNaN(baseDate.getTime())) baseDate = new Date();
@@ -540,7 +566,7 @@
       }
       const endDate = new Date(baseDate);
       endDate.setDate(baseDate.getDate() + 6);
-      targetWeekText = `${getISOWeekString(baseDate)}（${fmtDate(baseDate)} ～ ${fmtDate(endDate)}）`;
+      targetWeekText = `${getISOWeekString(baseDate)}（${fmtROCDate(baseDate)}-${fmtROCDate(endDate)}）`;
 
       const elTarget = document.getElementById('targetWeekLabel');
       const elForecast = document.getElementById('summaryForecastRange');
@@ -610,10 +636,14 @@
         const tElem = elems.find(e => e.elementName === 'T' || e.description === 'T');
         const tStart = tElem?.time?.[0]?.startTime || '';
         const tEnd = tElem?.time?.slice(-1)?.[0]?.endTime || '';
-        lastWeatherTimeRange = (tStart && tEnd)
-          ? `起訖時間：${tStart.replace('T', ' ').replace(/-/g, '/').slice(0, 16)} ～ ${tEnd.replace('T', ' ').replace(/-/g, '/').slice(0, 16)}`
-          : `抓取時間：${new Date().toLocaleString('zh-TW', { hour12: false })}`;
-        document.getElementById('weatherTimeRangeBadge').textContent = `預報資料${lastWeatherTimeRange}`;
+        if (tStart && tEnd) {
+          const sd = new Date(tStart);
+          const ed = new Date(tEnd);
+          lastWeatherTimeRange = `${fmtROCDate(sd)}-${fmtROCDate(ed)}`;
+        } else {
+          lastWeatherTimeRange = getNextWeekRangeROC();
+        }
+        document.getElementById('weatherTimeRangeBadge').textContent = `預報時間：${lastWeatherTimeRange}`;
         updateForecastContextDisplay(tStart ? tStart.slice(0, 10) : null);
         if (isFinite(tAvg)) document.getElementById('inputTemp').value = Math.min(32, Math.max(10, tAvg));
         if (isFinite(tMax) && isFinite(tMin)) document.getElementById('inputRange').value = Math.min(16, Math.max(3, Math.round((tMax - tMin) * 10) / 10));
@@ -633,9 +663,9 @@
         if (isFinite(parseFloat(w.AirTemperature))) document.getElementById('lagTemp').value = parseFloat(w.AirTemperature);
         if (isFinite(parseFloat(w.RelativeHumidity))) document.getElementById('lagHum').value = Math.round(parseFloat(w.RelativeHumidity));
         if (isFinite(parseFloat(w.AirPressure))) document.getElementById('lagPres').value = parseFloat(w.AirPressure);
-        if (isFinite(parseFloat(w.Now?.Precipitation))) document.getElementById('lagRain').value = parseFloat(w.Now.Precipitation);
-        const obsTime = (st?.ObsTime?.DateTime || new Date().toLocaleString('zh-TW', { hour12: false })).replace('T', ' ').replace(/-/g, '/').slice(0, 16);
-        lastObsTimeRange = `起訖時間：${obsTime} ～ ${obsTime}（即時觀測）`;
+        const obsDateObj = st?.ObsTime?.DateTime ? new Date(st.ObsTime.DateTime) : new Date();
+        const obsTime = fmtROCDate(obsDateObj);
+        lastObsTimeRange = `${obsTime}（即時觀測）`;
         document.getElementById('obsStatusBadge').textContent = `上週實績：${lastObsTimeRange}`;
         updateForecastContextDisplay();
         appendWeatherHistory(`CWA_即時觀測_467490 (${lastObsTimeRange})`, getCurrentWeatherState());
@@ -652,13 +682,17 @@
         const loc = data?.records?.location?.[0];
         if (!loc) throw new Error('查無 467490 歷史統計資料');
         const dailyList = loc?.stationObsTimes?.stationObsTime || [];
-        let timeDesc = 'C-B0024-001 歷史統計';
+        let timeDesc = getLastWeekRangeROC();
         if (dailyList.length > 0 && dailyList[0]?.Date && dailyList[dailyList.length - 1]?.Date) {
-          timeDesc = `起訖時間：${String(dailyList[0].Date).replace(/-/g, '/')} ～ ${String(dailyList[dailyList.length - 1].Date).replace(/-/g, '/')}`;
+          const dStart = new Date(dailyList[0].Date);
+          const dEnd = new Date(dailyList[dailyList.length - 1].Date);
+          if (!isNaN(dStart.getTime()) && !isNaN(dEnd.getTime())) {
+            timeDesc = `${fmtROCDate(dStart)}-${fmtROCDate(dEnd)}`;
+          }
         }
         lastObsTimeRange = timeDesc;
         appendWeatherHistory(`CWA_上週歷史統計 (${timeDesc})`, getCurrentWeatherState());
-        document.getElementById('obsStatusBadge').textContent = `上週實績：${lastObsTimeRange}`;
+        document.getElementById('obsStatusBadge').textContent = `上週歷史統計：${lastObsTimeRange}`;
         updateForecastContextDisplay();
         saveAllState(); renderMeta(); updateScenario();
         showToast(`已抓取並留存歷史統計（${timeDesc}）`);
@@ -938,9 +972,17 @@
                 <tbody class="divide-y divide-slate-100">
                   ${list.map(r => `
                     <tr class="hover:bg-slate-50">
-                      <td class="p-3">
+                      <td class="p-3 whitespace-nowrap">
                         <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeCls}">${badgeText}</span>
                         ${r.shortageReason ? `<div class="text-[10px] text-rose-600 font-semibold mt-1">${r.shortageReason}</div>` : ''}
+                      </td>
+                      <td class="p-3 min-w-[200px]">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="font-black text-slate-900">${r.code}</span>
+                          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ${MODEL_BADGE_CLASSES[r.model] || MODEL_BADGE_CLASSES.Hybrid}">${MODEL_GROUP_LABELS[r.model] || r.model}</span>
+                          <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">${r.unit || 'UNIT'}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">${r.name || '—'}</div>
                       </td>
                       <td class="p-3 text-right font-bold tabular-nums">${r.pred.toLocaleString()}</td>
                       <td class="p-3 text-right font-bold text-teal-700 tabular-nums">+${r.safety.toLocaleString()}</td>
