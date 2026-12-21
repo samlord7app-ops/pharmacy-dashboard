@@ -873,6 +873,7 @@
                     <th class="p-3 text-right">今日初始值 (庫存)</th>
                     <th class="p-3 text-right">預估下週剩餘量</th>
                     <th class="p-3 text-right">藥品基準量</th>
+                    <th class="p-3 text-right">安全量<div class="text-[10px] font-normal text-slate-400">基準+安全門檻</div></th>
                     <th class="p-3 text-right">預估缺口 / 餘裕<div class="text-[10px] font-normal text-slate-400">所需 - (基準+安全)</div></th>
                   </tr>
                 </thead>
@@ -894,6 +895,10 @@
                       <td class="p-3 text-right"><input type="number" value="${r.initStock}" onchange="updateDrugInline('${r.code}','initialStock',this.value)" class="w-24 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold tabular-nums" /></td>
                       <td class="p-3 text-right font-bold tabular-nums text-slate-700">${r.remaining.toLocaleString()}</td>
                       <td class="p-3 text-right"><input type="number" value="${r.base}" onchange="updateDrugInline('${r.code}','stockBase',this.value)" class="w-24 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold tabular-nums" /></td>
+                      <td class="p-3 text-right tabular-nums">
+                        <div class="font-bold text-slate-800">${r.safety.toLocaleString()}</div>
+                        <div class="text-[10px] text-slate-400">門檻 ${r.threshold.toLocaleString()}</div>
+                      </td>
                       <td class="p-3 text-right font-black tabular-nums ${r.gap > 0 ? 'text-rose-700' : 'text-emerald-700'}">${r.gap > 0 ? '缺口 +' + r.gap.toLocaleString() : '餘裕 ' + Math.abs(r.gap).toLocaleString()}</td>
                     </tr>
                   `).join('')}
@@ -909,6 +914,23 @@
         container.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">無符合篩選條件且基準量 &gt; 0 的藥品</div>';
         return;
       }
+      container.innerHTML =
+        renderSection('🚨 缺藥預警：所需藥量 > 基準量 + 安全量（依缺口由大到小排序）', 'border-rose-200', 'bg-rose-50 text-rose-700 border-rose-200', '缺藥預警', shortage) +
+        renderSection('✅ 庫存安全無虞', 'border-emerald-200', 'bg-emerald-50 text-emerald-700 border-emerald-200', '安全無虞', safe);
+    }
+
+    function exportShortageCSV() {
+      const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
+      if (!list.length) return showToast('目前沒有缺藥預警品項', true);
+      downloadCSV('缺藥請購清單.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量','基準+安全','缺口','預報氣象區間','上週觀測/歷史區間'],
+        list.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safety, r.threshold, r.gap, lastWeatherTimeRange, lastObsTimeRange]));
+    }
+
+    function exportAllCSV() {
+      if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
+      downloadCSV('藥品庫存預警總表.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量','基準+安全','缺口或餘裕','狀態','預報氣象區間','上週觀測/歷史區間'],
+        cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safety, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞', lastWeatherTimeRange, lastObsTimeRange]));
+    }
       container.innerHTML =
         renderSection('🚨 缺藥預警：所需藥量 > 基準量 + 安全量（依缺口由大到小排序）', 'border-rose-200', 'bg-rose-50 text-rose-700 border-rose-200', '缺藥預警', shortage) +
         renderSection('✅ 庫存安全無虞', 'border-emerald-200', 'bg-emerald-50 text-emerald-700 border-emerald-200', '安全無虞', safe);
