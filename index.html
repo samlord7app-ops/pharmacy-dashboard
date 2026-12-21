@@ -88,7 +88,7 @@
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-sm font-bold text-slate-900">步驟 ②：匯入「藥品基準量 / 庫存」Excel / CSV</h2>
-                <p class="text-[11px] text-slate-500 mt-0.5">更新藥名、庫存量、基準量與安全存量</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">僅更新既有監控藥品之藥名、庫存量、基準量與安全存量</p>
               </div>
               <label class="cursor-pointer shrink-0 px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold transition">
                 匯入檔案
@@ -286,7 +286,7 @@
         </div>
       </section>
 
-      <!-- KPI Summary Cards -->
+      <!-- KPI Summary Cards (3 Cards Only) -->
       <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <p class="text-xs font-semibold text-slate-500">監控藥品總數</p>
@@ -442,53 +442,6 @@
           </table>
         </div>
       </section>
-
-      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-        <div>
-          <h2 class="text-base font-black text-slate-900">完整訓練與預測變數明細</h2>
-          <p class="text-xs text-slate-500 mt-1">每次執行 Python 擴張滾動視窗重訓時皆統一檢查並納入以下對應變數。</p>
-        </div>
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
-          <div class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2">
-            <h3 class="font-black text-indigo-900 text-sm">一、天氣因子（12）＋ 非線性平方項（4）</h3>
-            <ul class="space-y-1.5 text-slate-700 list-disc pl-5">
-              <li><b>下週_氣溫 (°C)</b>：預報均溫</li>
-              <li><b>下週_極端溫差 (°C)</b>：預報最高減最低溫差</li>
-              <li><b>下週_相對溼度 (%)</b>：預報平均溼度</li>
-              <li><b>下週_降水量 (mm)</b>：預報累積降雨</li>
-              <li><b>下週_測站氣壓 (hPa)</b>：預報平均氣壓</li>
-              <li><b>下週_日照時數 (hr)</b>：預報累積日照</li>
-              <li><b>上週_氣溫 (°C)</b>：Lag-1 觀測均溫</li>
-              <li><b>上週_極端溫差 (°C)</b>：Lag-1 極端溫差</li>
-              <li><b>上週_相對溼度 (%)</b>：Lag-1 平均溼度</li>
-              <li><b>上週_降水量 (mm)</b>：Lag-1 累積降雨</li>
-              <li><b>上週_測站氣壓 (hPa)</b>：Lag-1 平均氣壓</li>
-              <li><b>上週_日照時數 (hr)</b>：Lag-1 累積日照</li>
-              <li><b>氣溫_平方</b>：<span class="font-mono text-indigo-700">下週_氣溫²</span></li>
-              <li><b>上週_氣溫_平方</b>：<span class="font-mono text-indigo-700">上週_氣溫²</span></li>
-              <li><b>週極端溫差_平方</b>：<span class="font-mono text-indigo-700">下週_溫差²</span></li>
-              <li><b>上週_週極端溫差_平方</b>：<span class="font-mono text-indigo-700">上週_溫差²</span></li>
-            </ul>
-          </div>
-
-          <div class="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-2">
-            <h3 class="font-black text-amber-900 text-sm">二、行事曆與開診因子（3 欄）</h3>
-            <ul class="space-y-1.5 text-slate-700 list-disc pl-5">
-              <li><b>本週開診天數</b>：0～5 天（反映門診營運天數比例）</li>
-              <li><b>連假前一週</b>：0 或 1（捕捉連假前提前領藥潮）</li>
-              <li><b>春節連假週</b>：標記為 <b>1 或 0</b>（捕捉春節長假低開診效應）</li>
-            </ul>
-          </div>
-
-          <div class="rounded-xl border border-teal-200 bg-teal-50/40 p-4 space-y-2">
-            <h3 class="font-black text-teal-900 text-sm">四、歷史消耗量／慢箋週期因子（共 2 個，僅 Hybrid 混合模型使用）</h3>
-            <ul class="space-y-1.5 text-slate-700 list-disc pl-5">
-              <li><b>上週_消耗量（Y<sub>t-1</sub>）</b>：捕捉院內短期用藥慣性與住院水位</li>
-              <li><b>四週前_消耗量（Y<sub>t-4</sub>）</b>：捕捉 28 天慢性處方箋回診領藥週期</li>
-            </ul>
-          </div>
-        </div>
-      </section>
     </div>
 
   </main>
@@ -580,26 +533,16 @@
     }
 
     function appendWeatherHistory(source, ws) {
-      WEATHER_HISTORY.push({
-        time: new Date().toLocaleString('zh-TW', { hour12: false }),
-        source,
-        ...ws
-      });
+      WEATHER_HISTORY.push({ time: new Date().toLocaleString('zh-TW', { hour12: false }), source, ...ws });
     }
 
     function recordManualWeatherSnapshot() {
-      const ws = getCurrentWeatherState();
-      appendWeatherHistory('手動留存情境', ws);
-      saveAllState();
-      renderMeta();
-      showToast('已留存目前氣象情境紀錄');
+      appendWeatherHistory('手動留存情境', getCurrentWeatherState());
+      saveAllState(); renderMeta(); showToast('已留存目前氣象情境紀錄');
     }
 
     function downloadCSV(filename, headers, rows) {
-      const esc = v => {
-        const s = String(v ?? '');
-        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-      };
+      const esc = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
       const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows.map(r => r.map(esc).join(','))].join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
@@ -612,61 +555,36 @@
     function exportWeatherHistoryCSV() {
       if (!WEATHER_HISTORY.length) return showToast('目前尚無氣象歷史紀錄', true);
       const headers = ['紀錄時間','來源','下週氣溫','溫差','溼度','開診天數','連假前','春節週','上週氣溫','上週溫差','上週溼度','上週降水','上週氣壓','上週日照'];
-      const rows = WEATHER_HISTORY.map(h => [h.time, h.source, h.temp, h.range, h.hum, h.days, h.isPreHoliday ? 1 : 0, h.isSpringFestival ? 1 : 0, h.lagTemp, h.lagRange, h.lagHum, h.lagRain, h.lagPres, h.lagSun]);
-      downloadCSV('氣象歷史紀錄.csv', headers, rows);
+      downloadCSV('氣象歷史紀錄.csv', headers, WEATHER_HISTORY.map(h => [h.time, h.source, h.temp, h.range, h.hum, h.days, h.isPreHoliday ? 1 : 0, h.isSpringFestival ? 1 : 0, h.lagTemp, h.lagRange, h.lagHum, h.lagRain, h.lagPres, h.lagSun]));
     }
 
     async function fetchCwa7DayForecast() {
-      const apiKey = getCwaApiKey();
-      if (!apiKey) return;
+      const apiKey = getCwaApiKey(); if (!apiKey) return;
       try {
-        const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-D0047-075?Authorization=${encodeURIComponent(apiKey)}&LocationName=%E8%A5%BF%E5%B1%AF%E5%8D%80`;
-        const res = await fetch(url);
+        const res = await fetch(`https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-D0047-075?Authorization=${encodeURIComponent(apiKey)}&LocationName=%E8%A5%BF%E5%B1%AF%E5%8D%80`);
         const data = await res.json();
-        const loc = data?.records?.locations?.[0]?.location?.[0];
-        const elems = loc?.weatherElement || [];
-        const findVal = (name, idx = 0) => {
-          const el = elems.find(e => e.elementName === name || e.description === name);
-          return parseFloat(el?.time?.[idx]?.elementValue?.[0]?.value);
-        };
-        const tAvg = findVal('T');
-        const tMax = findVal('MaxT');
-        const tMin = findVal('MinT');
-        const rh = findVal('RH');
+        const elems = data?.records?.locations?.[0]?.location?.[0]?.weatherElement || [];
+        const findVal = (name, idx = 0) => parseFloat(elems.find(e => e.elementName === name || e.description === name)?.time?.[idx]?.elementValue?.[0]?.value);
+        const tAvg = findVal('T'), tMax = findVal('MaxT'), tMin = findVal('MinT'), rh = findVal('RH');
         const tStart = elems.find(e => e.elementName === 'T' || e.description === 'T')?.time?.[0]?.startTime || '';
         const tEnd = elems.find(e => e.elementName === 'T' || e.description === 'T')?.time?.slice(-1)?.[0]?.endTime || '';
-        if (tStart && tEnd) {
-          lastWeatherTimeRange = `${tStart.replace('T', ' ').slice(0, 16)} ～ ${tEnd.replace('T', ' ').slice(0, 16)}`;
-        } else {
-          lastWeatherTimeRange = `抓取時間 ${new Date().toLocaleString('zh-TW', { hour12: false })}`;
-        }
-        const rangeBadge = document.getElementById('weatherTimeRangeBadge');
-        if (rangeBadge) rangeBadge.textContent = `預報時間區間：${lastWeatherTimeRange}`;
+        lastWeatherTimeRange = (tStart && tEnd) ? `${tStart.replace('T', ' ').slice(0, 16)} ～ ${tEnd.replace('T', ' ').slice(0, 16)}` : `抓取時間 ${new Date().toLocaleString('zh-TW', { hour12: false })}`;
+        document.getElementById('weatherTimeRangeBadge').textContent = `預報時間區間：${lastWeatherTimeRange}`;
         if (isFinite(tAvg)) document.getElementById('inputTemp').value = Math.min(32, Math.max(10, tAvg));
-        if (isFinite(tMax) && isFinite(tMin)) {
-          document.getElementById('inputRange').value = Math.min(16, Math.max(3, Math.round((tMax - tMin) * 10) / 10));
-        }
+        if (isFinite(tMax) && isFinite(tMin)) document.getElementById('inputRange').value = Math.min(16, Math.max(3, Math.round((tMax - tMin) * 10) / 10));
         if (isFinite(rh)) document.getElementById('inputHum').value = Math.min(95, Math.max(45, Math.round(rh)));
-        const ws = getCurrentWeatherState();
-        appendWeatherHistory(`CWA_7日預報_臺中 (${lastWeatherTimeRange})`, ws);
-        saveAllState();
-        renderMeta();
-        updateScenario();
+        appendWeatherHistory(`CWA_7日預報_臺中 (${lastWeatherTimeRange})`, getCurrentWeatherState());
+        saveAllState(); renderMeta(); updateScenario();
         showToast('已抓取氣象署臺中 7 日預報並顯示資料時間區間');
-      } catch (e) {
-        showToast('抓取 7 日預報失敗：' + e.message, true);
-      }
+      } catch (e) { showToast('抓取 7 日預報失敗：' + e.message, true); }
     }
 
     async function fetchCwaRealtimeObs() {
-      const apiKey = getCwaApiKey();
-      if (!apiKey) return;
+      const apiKey = getCwaApiKey(); if (!apiKey) return;
       try {
-        const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001?Authorization=${encodeURIComponent(apiKey)}&StationId=467490`;
-        const res = await fetch(url);
+        const res = await fetch(`https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001?Authorization=${encodeURIComponent(apiKey)}&StationId=467490`);
         const data = await res.json();
-        const st = data?.records?.Station?.[0];
-        const w = st?.WeatherElement || {};
+        const st = data?.records?.Station?.[0], w = st?.WeatherElement || {};
         if (isFinite(parseFloat(w.AirTemperature))) document.getElementById('lagTemp').value = parseFloat(w.AirTemperature);
         if (isFinite(parseFloat(w.RelativeHumidity))) document.getElementById('lagHum').value = Math.round(parseFloat(w.RelativeHumidity));
         if (isFinite(parseFloat(w.AirPressure))) document.getElementById('lagPres').value = parseFloat(w.AirPressure);
@@ -674,44 +592,30 @@
         const obsTime = (st?.ObsTime?.DateTime || new Date().toLocaleString('zh-TW', { hour12: false })).replace('T', ' ').slice(0, 19);
         lastObsTimeRange = `即時觀測時間：${obsTime}`;
         document.getElementById('obsStatusBadge').textContent = `上週實績：${lastObsTimeRange}`;
-        const ws = getCurrentWeatherState();
-        appendWeatherHistory(`CWA_即時觀測_467490 (${obsTime})`, ws);
-        saveAllState();
-        renderMeta();
-        updateScenario();
+        appendWeatherHistory(`CWA_即時觀測_467490 (${obsTime})`, getCurrentWeatherState());
+        saveAllState(); renderMeta(); updateScenario();
         showToast('已抓取臺中測站 (467490) 即時觀測並留存時間紀錄');
-      } catch (e) {
-        showToast('抓取即時觀測失敗：' + e.message, true);
-      }
+      } catch (e) { showToast('抓取即時觀測失敗：' + e.message, true); }
     }
 
     async function fetchCwaLastWeekHistory() {
-      const apiKey = getCwaApiKey();
-      if (!apiKey) return;
+      const apiKey = getCwaApiKey(); if (!apiKey) return;
       try {
-        const url = `https://opendata.cwa.gov.tw/api/v1/rest/datastore/C-B0024-001?Authorization=${encodeURIComponent(apiKey)}&stationID=467490`;
-        const res = await fetch(url);
+        const res = await fetch(`https://opendata.cwa.gov.tw/api/v1/rest/datastore/C-B0024-001?Authorization=${encodeURIComponent(apiKey)}&stationID=467490`);
         const data = await res.json();
         const loc = data?.records?.location?.[0];
         if (!loc) throw new Error('查無 467490 歷史統計資料');
         const dailyList = loc?.stationObsTimes?.stationObsTime || [];
         let timeDesc = 'C-B0024-001 歷史統計';
-        if (dailyList.length > 0) {
-          const firstDate = dailyList[0]?.Date || '';
-          const lastDate = dailyList[dailyList.length - 1]?.Date || '';
-          if (firstDate && lastDate) timeDesc = `${firstDate} ～ ${lastDate}`;
+        if (dailyList.length > 0 && dailyList[0]?.Date && dailyList[dailyList.length - 1]?.Date) {
+          timeDesc = `${dailyList[0].Date} ～ ${dailyList[dailyList.length - 1].Date}`;
         }
         lastObsTimeRange = `歷史統計區間：${timeDesc}`;
-        const ws = getCurrentWeatherState();
-        appendWeatherHistory(`CWA_上週歷史統計 (${timeDesc})`, ws);
+        appendWeatherHistory(`CWA_上週歷史統計 (${timeDesc})`, getCurrentWeatherState());
         document.getElementById('obsStatusBadge').textContent = `上週實績：${lastObsTimeRange}`;
-        saveAllState();
-        renderMeta();
-        updateScenario();
+        saveAllState(); renderMeta(); updateScenario();
         showToast(`已抓取並留存歷史統計（${timeDesc}）`);
-      } catch (e) {
-        showToast('抓取歷史統計失敗：' + e.message, true);
-      }
+      } catch (e) { showToast('抓取歷史統計失敗：' + e.message, true); }
     }
 
     function getCurrentWeatherState() {
@@ -721,8 +625,7 @@
         hum: Number(document.getElementById('inputHum').value),
         days: Number(document.getElementById('inputDays').value),
         serviceLevel: String(document.getElementById('inputServiceLevel').value),
-        isPreHoliday,
-        isSpringFestival,
+        isPreHoliday, isSpringFestival,
         lagTemp: Number(document.getElementById('lagTemp').value),
         lagRange: Number(document.getElementById('lagRange').value),
         lagHum: Number(document.getElementById('lagHum').value),
@@ -736,16 +639,12 @@
       const preBtn = document.getElementById('btnPreHoliday');
       if (preBtn) {
         preBtn.textContent = isPreHoliday ? '已開啟（連假前 +18%）' : '未開啟（正常週）';
-        preBtn.className = isPreHoliday
-          ? 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-amber-100 text-amber-900 border-amber-300'
-          : 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300';
+        preBtn.className = isPreHoliday ? 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-amber-100 text-amber-900 border-amber-300' : 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300';
       }
       const spBtn = document.getElementById('btnSpringFestival');
       if (spBtn) {
         spBtn.textContent = isSpringFestival ? '1（春節連假週 -35%）' : '0（非春節週）';
-        spBtn.className = isSpringFestival
-          ? 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-rose-100 text-rose-900 border-rose-300'
-          : 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300';
+        spBtn.className = isSpringFestival ? 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-rose-100 text-rose-900 border-rose-300' : 'mt-1 w-full py-2 px-2 rounded-lg text-xs font-bold border transition bg-slate-100 text-slate-600 border-slate-300';
       }
     }
 
@@ -754,19 +653,11 @@
 
     function applyWeatherState(ws) {
       if (!ws || typeof ws !== 'object') return;
-      if (ws.temp !== undefined) document.getElementById('inputTemp').value = Number(ws.temp);
-      if (ws.range !== undefined) document.getElementById('inputRange').value = Number(ws.range);
-      if (ws.hum !== undefined) document.getElementById('inputHum').value = Number(ws.hum);
-      if (ws.days !== undefined) document.getElementById('inputDays').value = Number(ws.days);
+      ['temp','range','hum','days'].forEach(k => { if (ws[k] !== undefined) document.getElementById('input' + k.charAt(0).toUpperCase() + k.slice(1)).value = Number(ws[k]); });
       if (ws.serviceLevel !== undefined) document.getElementById('inputServiceLevel').value = String(ws.serviceLevel);
       if (ws.isPreHoliday !== undefined) isPreHoliday = Boolean(ws.isPreHoliday);
       if (ws.isSpringFestival !== undefined) isSpringFestival = Boolean(ws.isSpringFestival);
-      if (ws.lagTemp !== undefined) document.getElementById('lagTemp').value = Number(ws.lagTemp);
-      if (ws.lagRange !== undefined) document.getElementById('lagRange').value = Number(ws.lagRange);
-      if (ws.lagHum !== undefined) document.getElementById('lagHum').value = Number(ws.lagHum);
-      if (ws.lagRain !== undefined) document.getElementById('lagRain').value = Number(ws.lagRain);
-      if (ws.lagPres !== undefined) document.getElementById('lagPres').value = Number(ws.lagPres);
-      if (ws.lagSun !== undefined) document.getElementById('lagSun').value = Number(ws.lagSun);
+      ['lagTemp','lagRange','lagHum','lagRain','lagPres','lagSun'].forEach(k => { if (ws[k] !== undefined) document.getElementById(k).value = Number(ws[k]); });
       renderFlagButtons();
     }
 
@@ -782,39 +673,25 @@
 
     function normalizeMergeRules(list) {
       if (!Array.isArray(list)) return [];
-      return list
-        .map(r => {
-          if (!r || typeof r !== 'object') return null;
-          const from = String(r.from ?? r.child ?? r.source ?? r.sub ?? r.oldCode ?? '').trim().toUpperCase();
-          const to = String(r.to ?? r.parent ?? r.target ?? r.main ?? r.newCode ?? '').trim().toUpperCase();
-          const ratioNum = Number(r.ratio ?? r.multiplier ?? r.factor ?? 1);
-          const ratio = (isFinite(ratioNum) && ratioNum > 0) ? ratioNum : 1;
-          return (from && to) ? { from, to, ratio } : null;
-        })
-        .filter(Boolean);
+      return list.map(r => {
+        if (!r || typeof r !== 'object') return null;
+        const from = String(r.from ?? r.child ?? r.source ?? r.sub ?? r.oldCode ?? '').trim().toUpperCase();
+        const to = String(r.to ?? r.parent ?? r.target ?? r.main ?? r.newCode ?? '').trim().toUpperCase();
+        const ratioNum = Number(r.ratio ?? r.multiplier ?? r.factor ?? 1);
+        return (from && to) ? { from, to, ratio: (isFinite(ratioNum) && ratioNum > 0) ? ratioNum : 1 } : null;
+      }).filter(Boolean);
     }
 
     function normalizeWeatherHistory(list) {
       if (!Array.isArray(list)) return [];
-      return list
-        .filter(item => item && typeof item === 'object')
-        .map(item => ({
-          time: item.time || item.timestamp || item.recordedAt || new Date().toLocaleString('zh-TW', { hour12: false }),
-          source: item.source || '手動留存',
-          temp: Number(item.temp ?? 18),
-          range: Number(item.range ?? 8),
-          hum: Number(item.hum ?? 72),
-          days: Number(item.days ?? 5),
-          serviceLevel: String(item.serviceLevel ?? '1.645'),
-          isPreHoliday: Boolean(item.isPreHoliday),
-          isSpringFestival: Boolean(item.isSpringFestival),
-          lagTemp: Number(item.lagTemp ?? 18.5),
-          lagRange: Number(item.lagRange ?? 7.5),
-          lagHum: Number(item.lagHum ?? 74),
-          lagRain: Number(item.lagRain ?? 2),
-          lagPres: Number(item.lagPres ?? 1014.5),
-          lagSun: Number(item.lagSun ?? 35)
-        }));
+      return list.filter(i => i && typeof i === 'object').map(i => ({
+        time: i.time || i.timestamp || new Date().toLocaleString('zh-TW', { hour12: false }),
+        source: i.source || '手動留存',
+        temp: Number(i.temp ?? 18), range: Number(i.range ?? 8), hum: Number(i.hum ?? 72), days: Number(i.days ?? 5),
+        serviceLevel: String(i.serviceLevel ?? '1.645'), isPreHoliday: Boolean(i.isPreHoliday), isSpringFestival: Boolean(i.isSpringFestival),
+        lagTemp: Number(i.lagTemp ?? 18.5), lagRange: Number(i.lagRange ?? 7.5), lagHum: Number(i.lagHum ?? 74),
+        lagRain: Number(i.lagRain ?? 2), lagPres: Number(i.lagPres ?? 1014.5), lagSun: Number(i.lagSun ?? 35)
+      }));
     }
 
     function markAnalysisDirty(reasonText) {
@@ -850,24 +727,20 @@
       document.getElementById('mergeFrom').value = '';
       document.getElementById('mergeTo').value = '';
       document.getElementById('mergeRatio').value = '1';
-      saveAllState();
-      renderMergeRules();
-      markAnalysisDirty('已新增併用規則');
+      saveAllState(); renderMergeRules(); markAnalysisDirty('已新增併用規則');
       showToast(`已新增併用規則：${from} → ${to}（倍數比 ×${ratio}）`);
     }
 
     function removeMergeRule(idx) {
       MERGE_RULES.splice(idx, 1);
-      saveAllState();
-      renderMergeRules();
-      markAnalysisDirty('已刪除併用規則');
+      saveAllState(); renderMergeRules(); markAnalysisDirty('已刪除併用規則');
     }
 
     function renderMergeRules() {
       const box = document.getElementById('mergeRulesList');
       if (!box) return;
       MERGE_RULES = normalizeMergeRules(MERGE_RULES);
-      if (MERGE_RULES.length === 0) {
+      if (!MERGE_RULES.length) {
         box.innerHTML = '<div class="p-4 text-xs text-slate-400">尚未設定任何並用品項合併規則</div>';
         return;
       }
@@ -885,14 +758,10 @@
     }
 
     function renderMeta() {
-      const elD = document.getElementById('metaDaily');
-      const elI = document.getElementById('metaInit');
-      const elM = document.getElementById('metaModel');
-      if (elD) elD.textContent = IMPORT_META.daily ? `✅ ${IMPORT_META.daily}` : '尚未匯入（目前顯示預設示範資料）';
-      if (elI) elI.textContent = IMPORT_META.init ? `✅ ${IMPORT_META.init}` : '尚未匯入';
-      if (elM) elM.textContent = IMPORT_META.model ? `✅ ${IMPORT_META.model}` : '尚未匯入模型分組表';
-      const wc = document.getElementById('weatherHistoryCount');
-      if (wc) wc.textContent = String(WEATHER_HISTORY.length);
+      document.getElementById('metaDaily').textContent = IMPORT_META.daily ? `✅ ${IMPORT_META.daily}` : '尚未匯入（目前顯示預設示範資料）';
+      document.getElementById('metaInit').textContent = IMPORT_META.init ? `✅ ${IMPORT_META.init}` : '尚未匯入';
+      document.getElementById('metaModel').textContent = IMPORT_META.model ? `✅ ${IMPORT_META.model}` : '尚未匯入模型分組表';
+      document.getElementById('weatherHistoryCount').textContent = String(WEATHER_HISTORY.length);
     }
 
     function updateModelFilterOptions() {
@@ -900,8 +769,7 @@
       if (!sel) return;
       const cur = sel.value || 'ALL';
       const models = ['Hybrid', 'SMA3', 'RF', 'Poly', 'OLS'];
-      sel.innerHTML = '<option value="ALL">所有最佳預測模型分組</option>' +
-        models.map(m => `<option value="${m}">${MODEL_GROUP_LABELS[m] || m}</option>`).join('');
+      sel.innerHTML = '<option value="ALL">所有最佳預測模型分組</option>' + models.map(m => `<option value="${m}">${MODEL_GROUP_LABELS[m]}</option>`).join('');
       if (models.includes(cur)) sel.value = cur;
     }
 
@@ -915,8 +783,7 @@
       document.getElementById('sqLagTemp').textContent = (ws.lagTemp ** 2).toFixed(1);
       document.getElementById('sqRange').textContent = (ws.range ** 2).toFixed(1);
       document.getElementById('sqLagRange').textContent = (ws.lagRange ** 2).toFixed(1);
-      document.getElementById('weatherBadge').textContent =
-        `目前情境：均溫 ${ws.temp.toFixed(1)}°C / 溫差 ${ws.range.toFixed(1)}°C / 溼度 ${Math.round(ws.hum)}%`;
+      document.getElementById('weatherBadge').textContent = `目前情境：均溫 ${ws.temp.toFixed(1)}°C / 溫差 ${ws.range.toFixed(1)}°C / 溼度 ${Math.round(ws.hum)}%`;
       saveAllState();
       markAnalysisDirty('氣象或營運條件已調整');
       if (hasRunAnalysis) renderTable();
@@ -928,26 +795,17 @@
       const dayFactor = ws.days / 5;
       const preFactor = ws.isPreHoliday ? 1.18 : 1.0;
       const spFactor = ws.isSpringFestival ? 0.65 : 1.0;
-
-      const excludedZero = [];
+      let excludedCount = 0;
       const rows = [];
 
       CORE_DRUGS.forEach(d => {
         const base = Number(d.stockBase || 0);
-        if (base <= 0) {
-          excludedZero.push(d);
-          return;
-        }
-        const y1 = Number(d.y1 || 0);
-        const y2 = Number(d.y2 || 0);
-        const y3 = Number(d.y3 || 0);
+        if (base <= 0) { excludedCount++; return; }
+        const y1 = Number(d.y1 || 0), y2 = Number(d.y2 || 0), y3 = Number(d.y3 || 0);
         const sma3 = (y1 + y2 + y3) / 3 || (Array.isArray(d.history) && d.history.length ? d.history.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, d.history.length) : 0);
         const model = d.model || 'Hybrid';
-
         let pred = sma3;
-        if (model === 'SMA3') {
-          pred = sma3;
-        } else {
+        if (model !== 'SMA3') {
           const wDelta = ((ws.temp - 20) * (d.tempCoef || 0) + (ws.range - 8) * (d.rangeCoef || 0) + (ws.hum - 70) * (d.humCoef || 0)) * 0.6;
           if (model === 'OLS' || model === 'RF') {
             pred = (sma3 + wDelta) * dayFactor * preFactor * spFactor;
@@ -966,22 +824,10 @@
         const remaining = initStock - pred;
         const threshold = base + safety;
         const gap = required - threshold;
-        rows.push({
-          ...d,
-          pred,
-          safety,
-          required,
-          initStock,
-          remaining,
-          threshold,
-          gap,
-          base,
-          status: gap > 0 ? 'shortage' : 'safe'
-        });
+        rows.push({ ...d, pred, safety, required, initStock, remaining, threshold, gap, base, status: gap > 0 ? 'shortage' : 'safe' });
       });
 
-      const zeroEl = document.getElementById('excludedZeroCount');
-      if (zeroEl) zeroEl.textContent = String(excludedZero.length);
+      document.getElementById('excludedZeroCount').textContent = String(excludedCount);
       return rows;
     }
 
@@ -998,11 +844,7 @@
       cachedAnalysisRows = allRows;
       const search = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
       const mFilter = document.getElementById('modelFilter')?.value || 'ALL';
-      const rows = allRows.filter(r => {
-        const hitSearch = !search || r.code.toLowerCase().includes(search) || (r.name || '').toLowerCase().includes(search);
-        const hitModel = mFilter === 'ALL' || r.model === mFilter;
-        return hitSearch && hitModel;
-      });
+      const rows = allRows.filter(r => (!search || r.code.toLowerCase().includes(search) || (r.name || '').toLowerCase().includes(search)) && (mFilter === 'ALL' || r.model === mFilter));
 
       const shortage = rows.filter(r => r.status === 'shortage').sort((a, b) => b.gap - a.gap);
       const safe = rows.filter(r => r.status === 'safe').sort((a, b) => a.gap - b.gap);
@@ -1031,10 +873,7 @@
                     <th class="p-3 text-right">今日初始值 (庫存)</th>
                     <th class="p-3 text-right">預估下週剩餘量</th>
                     <th class="p-3 text-right">藥品基準量</th>
-                    <th class="p-3 text-right">
-                      預估缺口 / 餘裕
-                      <div class="text-[10px] font-normal text-slate-400">所需 - (基準+安全)</div>
-                    </th>
+                    <th class="p-3 text-right">預估缺口 / 餘裕<div class="text-[10px] font-normal text-slate-400">所需 - (基準+安全)</div></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -1078,117 +917,14 @@
     function exportShortageCSV() {
       const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
       if (!list.length) return showToast('目前沒有缺藥預警品項', true);
-      const headers = ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','基準+安全','缺口'];
-      downloadCSV('缺藥請購清單.csv', headers, list.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.threshold, r.gap]));
+      downloadCSV('缺藥請購清單.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','基準+安全','缺口'],
+        list.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.threshold, r.gap]));
     }
 
     function exportAllCSV() {
       if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
-      const headers = ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','基準+安全','缺口或餘裕','狀態'];
-      downloadCSV('藥品庫存預警總表.csv', headers, cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞']));
-    }
-
-    function updateDrugInline(code, field, val) {
-      const target = CORE_DRUGS.find(d => d.code === code);
-      if (!target) return;
-      target[field] = Math.max(0, Number(val) || 0);
-      saveAllState();
-      renderTable();
-    }
-
-    function renderTable() {
-      const allRows = computeAllDrugs();
-      cachedAnalysisRows = allRows;
-      const search = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
-      const mFilter = document.getElementById('modelFilter')?.value || 'ALL';
-      const rows = allRows.filter(r => {
-        const hitSearch = !search || r.code.toLowerCase().includes(search) || (r.name || '').toLowerCase().includes(search);
-        const hitModel = mFilter === 'ALL' || r.model === mFilter;
-        return hitSearch && hitModel;
-      });
-
-      const shortage = rows.filter(r => r.status === 'shortage').sort((a, b) => b.gap - a.gap);
-      const low = rows.filter(r => r.status === 'low').sort((a, b) => a.remaining - b.remaining);
-      const safe = rows.filter(r => r.status === 'safe').sort((a, b) => a.gap - b.gap);
-
-      document.getElementById('kpiTotal').textContent = String(allRows.length);
-      document.getElementById('kpiShortage').textContent = String(allRows.filter(r => r.status === 'shortage').length);
-      document.getElementById('kpiLowRem').textContent = String(allRows.filter(r => r.status === 'low').length);
-      document.getElementById('kpiSafe').textContent = String(allRows.filter(r => r.status === 'safe').length);
-
-      const renderSection = (title, colorCls, badgeCls, badgeText, list) => {
-        if (!list.length) return '';
-        return `
-          <section class="bg-white rounded-2xl border ${colorCls} shadow-sm overflow-hidden">
-            <div class="px-5 py-3 border-b ${colorCls} flex items-center justify-between">
-              <h3 class="text-xs font-black">${title}</h3>
-              <span class="text-xs font-bold tabular-nums">${list.length} 項</span>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-xs text-left border-collapse">
-                <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
-                  <tr>
-                    <th class="p-3">狀態</th>
-                    <th class="p-3">藥品資訊 / 最佳模型分組</th>
-                    <th class="p-3 text-right">預估下週用量 (ŷ)</th>
-                    <th class="p-3 text-right">安全庫存</th>
-                    <th class="p-3 text-right">所需藥量</th>
-                    <th class="p-3 text-right">今日初始值 (庫存)</th>
-                    <th class="p-3 text-right">預估下週剩餘量</th>
-                    <th class="p-3 text-right">藥品基準量</th>
-                    <th class="p-3 text-right">預估缺口 / 餘裕</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  ${list.map(r => `
-                    <tr class="hover:bg-slate-50">
-                      <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeCls}">${badgeText}</span></td>
-                      <td class="p-3">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          <span class="font-black text-slate-900">${r.code}</span>
-                          <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${MODEL_BADGE_CLASSES[r.model] || MODEL_BADGE_CLASSES.Hybrid}">${MODEL_GROUP_LABELS[r.model] || r.model}</span>
-                          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">${r.unit || 'UNIT'}</span>
-                        </div>
-                        <div class="text-[11px] text-slate-500 mt-0.5">${r.name || ''}</div>
-                      </td>
-                      <td class="p-3 text-right font-bold tabular-nums">${r.pred.toLocaleString()}</td>
-                      <td class="p-3 text-right font-bold text-teal-700 tabular-nums">+${r.safety.toLocaleString()}</td>
-                      <td class="p-3 text-right font-black tabular-nums">${r.required.toLocaleString()}</td>
-                      <td class="p-3 text-right"><input type="number" value="${r.initStock}" onchange="updateDrugInline('${r.code}','initialStock',this.value)" class="w-24 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold tabular-nums" /></td>
-                      <td class="p-3 text-right font-bold tabular-nums ${r.remaining < r.safety ? 'text-amber-700' : 'text-slate-700'}">${r.remaining.toLocaleString()}</td>
-                      <td class="p-3 text-right"><input type="number" value="${r.base}" onchange="updateDrugInline('${r.code}','stockBase',this.value)" class="w-24 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold tabular-nums" /></td>
-                      <td class="p-3 text-right font-black tabular-nums ${r.gap > 0 ? 'text-rose-700' : 'text-emerald-700'}">${r.gap > 0 ? '缺口 +' + r.gap.toLocaleString() : '餘裕 ' + Math.abs(r.gap).toLocaleString()}</td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        `;
-      };
-
-      const container = document.getElementById('tableContainer');
-      if (!rows.length) {
-        container.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">無符合篩選條件且基準量 &gt; 0 的藥品</div>';
-        return;
-      }
-      container.innerHTML =
-        renderSection('🚨 缺藥預警：所需藥量 > 藥品基準量（依缺口由大到小排序）', 'border-rose-200', 'bg-rose-50 text-rose-700 border-rose-200', '缺藥預警', shortage) +
-        renderSection('⚠️ 低於安全量：預估下週剩餘 < 安全庫存', 'border-amber-200', 'bg-amber-50 text-amber-700 border-amber-200', '低於安全量', low) +
-        renderSection('✅ 庫存安全無虞', 'border-emerald-200', 'bg-emerald-50 text-emerald-700 border-emerald-200', '安全無虞', safe);
-    }
-
-    function exportShortageCSV() {
-      const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
-      if (!list.length) return showToast('目前沒有缺藥預警品項', true);
-      const headers = ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','缺口'];
-      downloadCSV('缺藥請購清單.csv', headers, list.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.gap]));
-    }
-
-    function exportAllCSV() {
-      if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
-      const headers = ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','缺口或餘裕','狀態'];
-      downloadCSV('藥品庫存預警總表.csv', headers, cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.gap, r.status]));
+      downloadCSV('藥品庫存預警總表.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','基準+安全','缺口或餘裕','狀態'],
+        cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞']));
     }
 
     function readWorkbookRows(file) {
@@ -1197,11 +933,7 @@
         reader.onload = e => {
           try {
             const wb = XLSX.read(e.target.result, { type: 'array' });
-            const sheets = wb.SheetNames.map(name => ({
-              name,
-              rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' })
-            }));
-            resolve(sheets);
+            resolve(wb.SheetNames.map(name => ({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }) })));
           } catch (err) { reject(err); }
         };
         reader.onerror = reject;
@@ -1229,18 +961,14 @@
     }
 
     async function handleImportDailyFile(ev) {
-      const file = ev.target.files?.[0];
-      if (!file) return;
+      const file = ev.target.files?.[0]; if (!file) return;
       try {
         const sheets = await readWorkbookRows(file);
         const rows = sheets[0].rows;
         const codeKeywords = ['藥品5碼','藥碼','藥品代碼','合併後代碼','代碼','代號','藥品','code'];
         let hIdx = -1;
         for (let i = 0; i < Math.min(10, rows.length); i++) {
-          if (findCol(rows[i] || [], codeKeywords) >= 0) {
-            hIdx = i;
-            break;
-          }
+          if (findCol(rows[i] || [], codeKeywords) >= 0) { hIdx = i; break; }
         }
         if (hIdx < 0) hIdx = 0;
         const header = rows[hIdx] || [];
@@ -1257,10 +985,7 @@
           let code = String(r[cCode] || '').trim().toUpperCase();
           if (!code) return;
           let qty = cQty >= 0 ? (Number(r[cQty]) || 0) : 0;
-          if (mergeMap[code]) {
-            qty *= mergeMap[code].ratio;
-            code = mergeMap[code].to;
-          }
+          if (mergeMap[code]) { qty *= mergeMap[code].ratio; code = mergeMap[code].to; }
           if (!grouped[code]) grouped[code] = { code, name: cName >= 0 ? String(r[cName] || '') : '', total: 0, cnt: 0 };
           grouped[code].total += qty;
           grouped[code].cnt += 1;
@@ -1278,28 +1003,21 @@
         });
 
         IMPORT_META.daily = `${file.name}（共歸戶 ${Object.keys(grouped).length} 項｜${new Date().toLocaleString('zh-TW', { hour12: false })}）`;
-        saveAllState();
-        renderMeta();
-        markAnalysisDirty('已匯入每日消耗量');
+        saveAllState(); renderMeta(); markAnalysisDirty('已匯入每日消耗量');
         showToast(`已匯入消耗量：${Object.keys(grouped).length} 項藥品`);
-      } catch (e) {
-        showToast('匯入消耗量失敗：' + e.message, true);
-      } finally { ev.target.value = ''; }
+      } catch (e) { showToast('匯入消耗量失敗：' + e.message, true); }
+      finally { ev.target.value = ''; }
     }
 
     async function handleImportInitFile(ev) {
-      const file = ev.target.files?.[0];
-      if (!file) return;
+      const file = ev.target.files?.[0]; if (!file) return;
       try {
         const sheets = await readWorkbookRows(file);
         const rows = sheets[0].rows;
         const codeKeywords = ['藥品5碼','藥碼','藥品代碼','合併後代碼','代碼','代號','藥品','code'];
         let hIdx = -1;
         for (let i = 0; i < Math.min(10, rows.length); i++) {
-          if (findCol(rows[i] || [], codeKeywords) >= 0) {
-            hIdx = i;
-            break;
-          }
+          if (findCol(rows[i] || [], codeKeywords) >= 0) { hIdx = i; break; }
         }
         if (hIdx < 0) hIdx = 0;
         const header = rows[hIdx] || [];
@@ -1314,11 +1032,8 @@
         rows.slice(hIdx + 1).forEach(r => {
           const code = String(r[cCode] || '').trim().toUpperCase();
           if (!code) return;
-          let target = CORE_DRUGS.find(d => d.code === code);
-          if (!target) {
-            target = { code, name: cName >= 0 ? String(r[cName] || '') : '', unit: 'UNIT', model: 'Hybrid', y1: 0, y2: 0, y3: 0, initialStock: 0, stockBase: 0, safetyOverride: null, sigma: 0, tempCoef: 0, rangeCoef: 0, humCoef: 0, history: [] };
-            CORE_DRUGS.push(target);
-          }
+          const target = CORE_DRUGS.find(d => d.code === code);
+          if (!target) return; // 僅更新既有監控藥品，避免塞入全院數千筆非目標品項
           if (cName >= 0 && r[cName]) target.name = String(r[cName]);
           if (cInit >= 0) target.initialStock = Math.max(0, Number(r[cInit]) || 0);
           if (cBase >= 0) target.stockBase = Math.max(0, Number(r[cBase]) || 0);
@@ -1327,13 +1042,10 @@
         });
 
         IMPORT_META.init = `${file.name}（更新 ${updated} 項｜${new Date().toLocaleString('zh-TW', { hour12: false })}）`;
-        saveAllState();
-        renderMeta();
-        markAnalysisDirty('已匯入藥品基準量/庫存');
-        showToast(`已更新 ${updated} 項藥品基準量與庫存`);
-      } catch (e) {
-        showToast('匯入基準量失敗：' + e.message, true);
-      } finally { ev.target.value = ''; }
+        saveAllState(); renderMeta(); markAnalysisDirty('已匯入藥品基準量/庫存');
+        showToast(`已更新 ${updated} 項既有監控藥品基準量與庫存`);
+      } catch (e) { showToast('匯入基準量失敗：' + e.message, true); }
+      finally { ev.target.value = ''; }
     }
 
     function parseModelSheets(sheets) {
@@ -1350,12 +1062,7 @@
             rows.slice(hIdx + 1).forEach(r => {
               const code = String(r[cCode] || '').trim().toUpperCase();
               if (!code) return;
-              parsed.push({
-                code,
-                name: cName >= 0 ? String(r[cName] || '').trim() : '',
-                model: normalizeModelName(r[cModel]),
-                rmse: cRmse >= 0 ? (Number(r[cRmse]) || 0) : 0
-              });
+              parsed.push({ code, name: cName >= 0 ? String(r[cName] || '').trim() : '', model: normalizeModelName(r[cModel]), rmse: cRmse >= 0 ? (Number(r[cRmse]) || 0) : 0 });
             });
             if (parsed.length) return parsed;
           }
@@ -1365,43 +1072,30 @@
     }
 
     async function handleImportModelFile(ev) {
-      const file = ev.target.files?.[0];
-      if (!file) return;
+      const file = ev.target.files?.[0]; if (!file) return;
       try {
-        const sheets = await readWorkbookRows(file);
-        const parsed = parseModelSheets(sheets);
+        const parsed = parseModelSheets(await readWorkbookRows(file));
         if (!parsed.length) return showToast('找不到可辨識的藥碼與最佳預測方式欄位', true);
         parsed.forEach(p => {
           const target = CORE_DRUGS.find(d => d.code === p.code);
-          if (target) {
-            target.model = p.model;
-            if (p.rmse > 0) target.sigma = p.rmse;
-            if (p.name && !target.name) target.name = p.name;
-          }
+          if (target) { target.model = p.model; if (p.rmse > 0) target.sigma = p.rmse; if (p.name && !target.name) target.name = p.name; }
         });
         IMPORT_META.model = `${file.name}（套用 ${parsed.length} 項｜${new Date().toLocaleString('zh-TW', { hour12: false })}）`;
-        saveAllState();
-        renderMeta();
-        markAnalysisDirty('已匯入最佳預測模型分組');
+        saveAllState(); renderMeta(); markAnalysisDirty('已匯入最佳預測模型分組');
         showToast(`成功匯入並套用 ${parsed.length} 項模型分組`);
-      } catch (e) {
-        showToast('匯入模型分組失敗：' + e.message, true);
-      } finally { ev.target.value = ''; }
+      } catch (e) { showToast('匯入模型分組失敗：' + e.message, true); }
+      finally { ev.target.value = ''; }
     }
 
     async function handleConvertAndExportModelFile(ev) {
-      const file = ev.target.files?.[0];
-      if (!file) return;
+      const file = ev.target.files?.[0]; if (!file) return;
       try {
-        const sheets = await readWorkbookRows(file);
-        const parsed = parseModelSheets(sheets);
+        const parsed = parseModelSheets(await readWorkbookRows(file));
         if (!parsed.length) return showToast('找不到可辨識的藥碼與模型欄位', true);
-        const headers = ['藥碼','藥名','最佳預測方式','模型說明','RMSE'];
-        downloadCSV('標準格式_最佳預測模型分組.csv', headers, parsed.map(p => [p.code, p.name, p.model, MODEL_GROUP_LABELS[p.model] || p.model, p.rmse]));
+        downloadCSV('標準格式_最佳預測模型分組.csv', ['藥碼','藥名','最佳預測方式','模型說明','RMSE'], parsed.map(p => [p.code, p.name, p.model, MODEL_GROUP_LABELS[p.model] || p.model, p.rmse]));
         showToast(`已轉檔並下載標準 CSV（共 ${parsed.length} 項）`);
-      } catch (e) {
-        showToast('轉檔失敗：' + e.message, true);
-      } finally { ev.target.value = ''; }
+      } catch (e) { showToast('轉檔失敗：' + e.message, true); }
+      finally { ev.target.value = ''; }
     }
 
     function runAutoRetrainInBrowser() {
@@ -1412,68 +1106,35 @@
     }
 
     function downloadLastRetrainCsv() {
-      if (!lastRetrainRows.length) return;
-      downloadCSV('重訓比較表.csv', ['藥碼','藥名','建議最佳模型','預估RMSE'], lastRetrainRows);
+      if (lastRetrainRows.length) downloadCSV('重訓比較表.csv', ['藥碼','藥名','建議最佳模型','預估RMSE'], lastRetrainRows);
     }
 
     function loadFromStorage() {
       try {
-        const d = localStorage.getItem(STORAGE_KEY_DRUGS);
-        if (d) CORE_DRUGS = JSON.parse(d);
-        const m = localStorage.getItem(STORAGE_KEY_MERGE);
-        if (m) MERGE_RULES = normalizeMergeRules(JSON.parse(m));
-        const meta = localStorage.getItem(STORAGE_KEY_META);
-        if (meta) IMPORT_META = JSON.parse(meta);
-        const wh = localStorage.getItem(STORAGE_KEY_WEATHER_HIST);
-        if (wh) WEATHER_HISTORY = normalizeWeatherHistory(JSON.parse(wh));
-        const ws = localStorage.getItem(STORAGE_KEY_WEATHER_STATE);
-        if (ws) applyWeatherState(JSON.parse(ws));
-        const gas = localStorage.getItem(STORAGE_KEY_GAS_URL);
-        if (gas) document.getElementById('gasUrlInput').value = gas;
-        const cwa = localStorage.getItem(STORAGE_KEY_CWA_KEY);
-        if (cwa) document.getElementById('cwaApiKeyInput').value = cwa;
+        const d = localStorage.getItem(STORAGE_KEY_DRUGS); if (d) CORE_DRUGS = JSON.parse(d);
+        const m = localStorage.getItem(STORAGE_KEY_MERGE); if (m) MERGE_RULES = normalizeMergeRules(JSON.parse(m));
+        const meta = localStorage.getItem(STORAGE_KEY_META); if (meta) IMPORT_META = JSON.parse(meta);
+        const wh = localStorage.getItem(STORAGE_KEY_WEATHER_HIST); if (wh) WEATHER_HISTORY = normalizeWeatherHistory(JSON.parse(wh));
+        const ws = localStorage.getItem(STORAGE_KEY_WEATHER_STATE); if (ws) applyWeatherState(JSON.parse(ws));
+        const gas = localStorage.getItem(STORAGE_KEY_GAS_URL); if (gas) document.getElementById('gasUrlInput').value = gas;
+        const cwa = localStorage.getItem(STORAGE_KEY_CWA_KEY); if (cwa) document.getElementById('cwaApiKeyInput').value = cwa;
       } catch (e) {}
     }
 
-    function saveGasUrl() {
-      localStorage.setItem(STORAGE_KEY_GAS_URL, document.getElementById('gasUrlInput').value.trim());
-    }
+    function saveGasUrl() { localStorage.setItem(STORAGE_KEY_GAS_URL, document.getElementById('gasUrlInput').value.trim()); }
 
     async function saveToCloud() {
       const url = document.getElementById('gasUrlInput').value.trim();
       if (!url) return showToast('請先貼上 Google Apps Script 網址', true);
       try {
         saveAllState();
-        const payload = {
-          drugs: CORE_DRUGS,
-          mergeRules: normalizeMergeRules(MERGE_RULES),
-          importMeta: IMPORT_META,
-          weatherState: getCurrentWeatherState(),
-          weatherHistory: normalizeWeatherHistory(WEATHER_HISTORY),
-          updatedAt: new Date().toLocaleString('zh-TW', { hour12: false })
-        };
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        });
+        const payload = { drugs: CORE_DRUGS, mergeRules: normalizeMergeRules(MERGE_RULES), importMeta: IMPORT_META, weatherState: getCurrentWeatherState(), weatherHistory: normalizeWeatherHistory(WEATHER_HISTORY), updatedAt: new Date().toLocaleString('zh-TW', { hour12: false }) };
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
         let ok = res.ok;
-        try {
-          const json = await res.json();
-          if (json && json.status === 'ok') ok = true;
-        } catch (_) {}
-        if (!ok) {
-          await fetch(url, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(payload)
-          });
-        }
+        try { const json = await res.json(); if (json && json.status === 'ok') ok = true; } catch (_) {}
+        if (!ok) await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
         showToast(`已同步儲存至雲端（併用 ${payload.mergeRules.length} 條、氣象歷史 ${payload.weatherHistory.length} 筆）`);
-      } catch (e) {
-        showToast('雲端儲存失敗：' + e.message, true);
-      }
+      } catch (e) { showToast('雲端儲存失敗：' + e.message, true); }
     }
 
     async function loadFromCloud() {
@@ -1490,36 +1151,22 @@
         if (Array.isArray(data.weatherHistory)) WEATHER_HISTORY = normalizeWeatherHistory(data.weatherHistory);
         else if (Array.isArray(data.weather_history)) WEATHER_HISTORY = normalizeWeatherHistory(data.weather_history);
         if (data.weatherState) applyWeatherState(data.weatherState);
-        saveAllState();
-        renderMeta();
-        renderMergeRules();
-        updateScenario();
+        saveAllState(); renderMeta(); renderMergeRules(); updateScenario();
         showToast(`已讀取雲端資料（藥品 ${CORE_DRUGS.length} 項、併用 ${MERGE_RULES.length} 條、氣象歷史 ${WEATHER_HISTORY.length} 筆）`);
-      } catch (e) {
-        showToast('雲端讀取失敗：請確認 GAS 已發布且權限為「所有人」', true);
-      }
+      } catch (e) { showToast('雲端讀取失敗：請確認 GAS 已發布且權限為「所有人」', true); }
     }
 
     function exportBackupJSON() {
-      const payload = {
-        drugs: CORE_DRUGS,
-        mergeRules: MERGE_RULES,
-        importMeta: IMPORT_META,
-        weatherState: getCurrentWeatherState(),
-        weatherHistory: WEATHER_HISTORY
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const payload = { drugs: CORE_DRUGS, mergeRules: MERGE_RULES, importMeta: IMPORT_META, weatherState: getCurrentWeatherState(), weatherHistory: WEATHER_HISTORY };
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
       a.download = `pharmacy_dashboard_backup_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
-      URL.revokeObjectURL(a.href);
       showToast('已匯出完整 JSON 備份檔');
     }
 
     function importBackupJSON(ev) {
-      const file = ev.target.files?.[0];
-      if (!file) return;
+      const file = ev.target.files?.[0]; if (!file) return;
       const reader = new FileReader();
       reader.onload = e => {
         try {
@@ -1529,14 +1176,10 @@
           if (data.importMeta) IMPORT_META = data.importMeta;
           if (Array.isArray(data.weatherHistory)) WEATHER_HISTORY = normalizeWeatherHistory(data.weatherHistory);
           if (data.weatherState) applyWeatherState(data.weatherState);
-          saveAllState();
-          renderMeta();
-          renderMergeRules();
-          updateScenario();
+          saveAllState(); renderMeta(); renderMergeRules(); updateScenario();
           showToast('已成功還原 JSON 備份資料');
-        } catch (err) {
-          showToast('JSON 備份檔格式錯誤', true);
-        } finally { ev.target.value = ''; }
+        } catch (err) { showToast('JSON 備份檔格式錯誤', true); }
+        finally { ev.target.value = ''; }
       };
       reader.readAsText(file);
     }
@@ -1548,12 +1191,7 @@
       WEATHER_HISTORY = [];
       isPreHoliday = false;
       isSpringFestival = false;
-      saveAllState();
-      renderFlagButtons();
-      renderMeta();
-      renderMergeRules();
-      updateScenario();
-      renderTable();
+      saveAllState(); renderFlagButtons(); renderMeta(); renderMergeRules(); updateScenario(); renderTable();
       showToast('已重置為示範資料');
     }
 
