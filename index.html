@@ -931,23 +931,6 @@
       downloadCSV('藥品庫存預警總表.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量','基準+安全','缺口或餘裕','狀態','預報氣象區間','上週觀測/歷史區間'],
         cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safety, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞', lastWeatherTimeRange, lastObsTimeRange]));
     }
-      container.innerHTML =
-        renderSection('🚨 缺藥預警：所需藥量 > 基準量 + 安全量（依缺口由大到小排序）', 'border-rose-200', 'bg-rose-50 text-rose-700 border-rose-200', '缺藥預警', shortage) +
-        renderSection('✅ 庫存安全無虞', 'border-emerald-200', 'bg-emerald-50 text-emerald-700 border-emerald-200', '安全無虞', safe);
-    }
-
-    function exportShortageCSV() {
-      const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
-      if (!list.length) return showToast('目前沒有缺藥預警品項', true);
-      downloadCSV('缺藥請購清單.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','基準+安全','缺口'],
-        list.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.threshold, r.gap]));
-    }
-
-    function exportAllCSV() {
-      if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
-      downloadCSV('藥品庫存預警總表.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','基準+安全','缺口或餘裕','狀態'],
-        cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞']));
-    }
 
     function readWorkbookRows(file) {
       return new Promise((resolve, reject) => {
