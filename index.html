@@ -287,18 +287,14 @@
       </section>
 
       <!-- KPI Summary Cards -->
-      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <p class="text-xs font-semibold text-slate-500">監控藥品總數</p>
           <p id="kpiTotal" class="text-3xl font-black text-slate-900 mt-1 tabular-nums">0</p>
         </div>
         <div class="bg-rose-50 rounded-2xl border border-rose-200 p-4 shadow-sm">
-          <p class="text-xs font-semibold text-rose-700">缺藥預警 (所需 &gt; 基準量)</p>
+          <p class="text-xs font-semibold text-rose-700">缺藥預警 (所需 &gt; 基準量+安全量)</p>
           <p id="kpiShortage" class="text-3xl font-black text-rose-700 mt-1 tabular-nums">0</p>
-        </div>
-        <div class="bg-amber-50 rounded-2xl border border-amber-200 p-4 shadow-sm">
-          <p class="text-xs font-semibold text-amber-700">低於安全量 (剩餘 &lt; 安全量)</p>
-          <p id="kpiLowRem" class="text-3xl font-black text-amber-700 mt-1 tabular-nums">0</p>
         </div>
         <div class="bg-emerald-50 rounded-2xl border border-emerald-200 p-4 shadow-sm">
           <p class="text-xs font-semibold text-emerald-700">庫存安全無虞</p>
@@ -394,8 +390,8 @@
               </tr>
               <tr>
                 <td class="p-3 font-bold">預估缺口 / 餘裕</td>
-                <td class="p-3 font-mono">所需藥量 - 藥品基準量（正值＝缺口，負值＝餘裕）</td>
-                <td class="p-3">檢核目前設定的藥品基準量是否足以支應下週所需</td>
+                <td class="p-3 font-mono">所需藥量 - (藥品基準量 + 安全量)（正值＝缺口，負值＝餘裕）</td>
+                <td class="p-3">若所需藥量大於基準量與安全量之總和，即觸發缺藥預警</td>
               </tr>
             </tbody>
           </table>
@@ -968,7 +964,8 @@
         const required = pred + safety;
         const initStock = Number(d.initialStock || 0);
         const remaining = initStock - pred;
-        const gap = required - base;
+        const threshold = base + safety;
+        const gap = required - threshold;
         rows.push({
           ...d,
           pred,
@@ -976,15 +973,119 @@
           required,
           initStock,
           remaining,
+          threshold,
           gap,
           base,
-          status: gap > 0 ? 'shortage' : (remaining < safety ? 'low' : 'safe')
+          status: gap > 0 ? 'shortage' : 'safe'
         });
       });
 
       const zeroEl = document.getElementById('excludedZeroCount');
       if (zeroEl) zeroEl.textContent = String(excludedZero.length);
       return rows;
+    }
+
+    function updateDrugInline(code, field, val) {
+      const target = CORE_DRUGS.find(d => d.code === code);
+      if (!target) return;
+      target[field] = Math.max(0, Number(val) || 0);
+      saveAllState();
+      renderTable();
+    }
+
+    function renderTable() {
+      const allRows = computeAllDrugs();
+      cachedAnalysisRows = allRows;
+      const search = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+      const mFilter = document.getElementById('modelFilter')?.value || 'ALL';
+      const rows = allRows.filter(r => {
+        const hitSearch = !search || r.code.toLowerCase().includes(search) || (r.name || '').toLowerCase().includes(search);
+        const hitModel = mFilter === 'ALL' || r.model === mFilter;
+        return hitSearch && hitModel;
+      });
+
+      const shortage = rows.filter(r => r.status === 'shortage').sort((a, b) => b.gap - a.gap);
+      const safe = rows.filter(r => r.status === 'safe').sort((a, b) => a.gap - b.gap);
+
+      document.getElementById('kpiTotal').textContent = String(allRows.length);
+      document.getElementById('kpiShortage').textContent = String(allRows.filter(r => r.status === 'shortage').length);
+      document.getElementById('kpiSafe').textContent = String(allRows.filter(r => r.status === 'safe').length);
+
+      const renderSection = (title, colorCls, badgeCls, badgeText, list) => {
+        if (!list.length) return '';
+        return `
+          <section class="bg-white rounded-2xl border ${colorCls} shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b ${colorCls} flex items-center justify-between">
+              <h3 class="text-xs font-black">${title}</h3>
+              <span class="text-xs font-bold tabular-nums">${list.length} 項</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th class="p-3">狀態</th>
+                    <th class="p-3">藥品資訊 / 最佳模型分組</th>
+                    <th class="p-3 text-right">預估下週用量 (ŷ)</th>
+                    <th class="p-3 text-right">安全庫存</th>
+                    <th class="p-3 text-right">所需藥量</th>
+                    <th class="p-3 text-right">今日初始值 (庫存)</th>
+                    <th class="p-3 text-right">預估下週剩餘量</th>
+                    <th class="p-3 text-right">藥品基準量</th>
+                    <th class="p-3 text-right">
+                      預估缺口 / 餘裕
+                      <div class="text-[10px] font-normal text-slate-400">所需 - (基準+安全)</div>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${list.map(r => `
+                    <tr class="hover:bg-slate-50">
+                      <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeCls}">${badgeText}</span></td>
+                      <td class="p-3">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="font-black text-slate-900">${r.code}</span>
+                          <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${MODEL_BADGE_CLASSES[r.model] || MODEL_BADGE_CLASSES.Hybrid}">${MODEL_GROUP_LABELS[r.model] || r.model}</span>
+                          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">${r.unit || 'UNIT'}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">${r.name || ''}</div>
+                      </td>
+                      <td class="p-3 text-right font-bold tabular-nums">${r.pred.toLocaleString()}</td>
+                      <td class="p-3 text-right font-bold text-teal-700 tabular-nums">+${r.safety.toLocaleString()}</td>
+                      <td class="p-3 text-right font-black tabular-nums">${r.required.toLocaleString()}</td>
+                      <td class="p-3 text-right"><input type="number" value="${r.initStock}" onchange="updateDrugInline('${r.code}','initialStock',this.value)" class="w-24 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold tabular-nums" /></td>
+                      <td class="p-3 text-right font-bold tabular-nums text-slate-700">${r.remaining.toLocaleString()}</td>
+                      <td class="p-3 text-right"><input type="number" value="${r.base}" onchange="updateDrugInline('${r.code}','stockBase',this.value)" class="w-24 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold tabular-nums" /></td>
+                      <td class="p-3 text-right font-black tabular-nums ${r.gap > 0 ? 'text-rose-700' : 'text-emerald-700'}">${r.gap > 0 ? '缺口 +' + r.gap.toLocaleString() : '餘裕 ' + Math.abs(r.gap).toLocaleString()}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        `;
+      };
+
+      const container = document.getElementById('tableContainer');
+      if (!rows.length) {
+        container.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">無符合篩選條件且基準量 &gt; 0 的藥品</div>';
+        return;
+      }
+      container.innerHTML =
+        renderSection('🚨 缺藥預警：所需藥量 > 基準量 + 安全量（依缺口由大到小排序）', 'border-rose-200', 'bg-rose-50 text-rose-700 border-rose-200', '缺藥預警', shortage) +
+        renderSection('✅ 庫存安全無虞', 'border-emerald-200', 'bg-emerald-50 text-emerald-700 border-emerald-200', '安全無虞', safe);
+    }
+
+    function exportShortageCSV() {
+      const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
+      if (!list.length) return showToast('目前沒有缺藥預警品項', true);
+      const headers = ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','基準+安全','缺口'];
+      downloadCSV('缺藥請購清單.csv', headers, list.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.threshold, r.gap]));
+    }
+
+    function exportAllCSV() {
+      if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
+      const headers = ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','基準+安全','缺口或餘裕','狀態'];
+      downloadCSV('藥品庫存預警總表.csv', headers, cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞']));
     }
 
     function updateDrugInline(code, field, val) {
