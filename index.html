@@ -877,9 +877,61 @@
       const preFactor = ws.isPreHoliday ? 1.18 : 1.0;
       const spFactor = ws.isSpringFestival ? 0.65 : 1.0;
       let excludedCount = 0;
+
+      // 1. 依 MERGE_RULES 將子藥碼的「庫存／消耗量／基準量／安全量」即時加總到主藥碼（乘上倍數比），避免修改原始快取造成重複疊加
+      const mergeMap = {};
+      normalizeMergeRules(MERGE_RULES).forEach(r => { mergeMap[r.from] = r; });
+
+      const mergedByCode = {};
+      CORE_DRUGS.forEach(d => {
+        const rawCode = String(d.code || '').trim().toUpperCase();
+        if (!rawCode) return;
+        const rule = mergeMap[rawCode];
+        const targetCode = rule ? rule.to : rawCode;
+        const ratio = rule ? (Number(rule.ratio) || 1) : 1;
+        if (rule) excludedCount++; // 子藥碼已併入主藥碼，不重複列示
+
+        if (!mergedByCode[targetCode]) {
+          mergedByCode[targetCode] = {
+            ...d,
+            code: targetCode,
+            y1: 0, y2: 0, y3: 0,
+            initialStock: 0,
+            stockBase: 0,
+            safetyAmount: 0,
+            history: []
+          };
+        }
+
+        const bucket = mergedByCode[targetCode];
+        // 若為主藥碼本體，保留其藥名、單位、最佳模型與誤差參數
+        if (!rule) {
+          bucket.name = d.name || bucket.name;
+          bucket.unit = d.unit || bucket.unit;
+          bucket.model = d.model || bucket.model;
+          bucket.sigma = Number(d.sigma ?? bucket.sigma ?? 0);
+          bucket.tempCoef = Number(d.tempCoef ?? bucket.tempCoef ?? 0);
+          bucket.rangeCoef = Number(d.rangeCoef ?? bucket.rangeCoef ?? 0);
+          bucket.humCoef = Number(d.humCoef ?? bucket.humCoef ?? 0);
+        }
+
+        bucket.y1 += (Number(d.y1) || 0) * ratio;
+        bucket.y2 += (Number(d.y2) || 0) * ratio;
+        bucket.y3 += (Number(d.y3) || 0) * ratio;
+        bucket.initialStock += (Number(d.initialStock) || 0) * ratio;
+        bucket.stockBase += (Number(d.stockBase) || 0) * ratio;
+        bucket.safetyAmount += (Number(d.safetyAmount ?? d.safetyOverride ?? 0)) * ratio;
+
+        if (Array.isArray(d.history) && d.history.length) {
+          d.history.forEach((hv, idx) => {
+            bucket.history[idx] = (bucket.history[idx] || 0) + (Number(hv) || 0) * ratio;
+          });
+        }
+      });
+
       const rows = [];
 
-      CORE_DRUGS.forEach(d => {
+      Object.values(mergedByCode).forEach(d => {
         const base = Number(d.stockBase || 0);
         if (base <= 0) { excludedCount++; return; }
         const y1 = Number(d.y1 || 0), y2 = Number(d.y2 || 0), y3 = Number(d.y3 || 0);
