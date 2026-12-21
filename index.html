@@ -107,12 +107,16 @@
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-sm font-bold text-slate-900">步驟 ③：最佳預測模型分組 / 自動重訓</h2>
-                <p class="text-[11px] text-slate-500 mt-0.5">匯入 88 項總表，或先試算匯出 CSV 確認後再匯入</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">支援分組總表（含合併儲存格/標題列）或一鍵轉檔匯出標準格式</p>
               </div>
               <div class="flex flex-col gap-1.5 shrink-0">
                 <label class="cursor-pointer text-center px-3 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold transition">
                   匯入 Excel
                   <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleImportModelFile(event)" />
+                </label>
+                <label class="cursor-pointer text-center px-3 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 text-[11px] font-bold transition">
+                  🔄 轉檔匯出標準 CSV
+                  <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleConvertAndExportModelFile(event)" />
                 </label>
                 <button onclick="runAutoRetrainInBrowser()" class="px-3 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-800 border border-purple-300 text-[11px] font-bold transition">
                   🧠 一鍵自動重訓
@@ -898,9 +902,50 @@
       reader.onload = ev => {
         try {
           const wb = XLSX.read(ev.target.result, { type: 'array' });
-          const sheet = wb.Sheets[wb.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-          cb(rows);
+          let bestRows = [];
+          for (const sheetName of wb.SheetNames) {
+            const sheet = wb.Sheets[sheetName];
+            const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+            if (!matrix.length) continue;
+
+            // Detect header row by matching known column tokens
+            const headerKeywords = ['藥碼', '藥品5碼', '藥品代號', 'code', '最佳預測', '最佳模型', '新最佳模型', '模型分組', '分組', '消耗數量', '基準量', '庫存量'];
+            let headerRowIdx = 0;
+            let bestScore = -1;
+            for (let r = 0; r < Math.min(matrix.length, 15); r++) {
+              const rowStr = matrix[r].map(c => String(c || '').trim().toLowerCase()).join(' ');
+              const score = headerKeywords.reduce((acc, kw) => acc + (rowStr.includes(kw.toLowerCase()) ? 1 : 0), 0);
+              if (score > bestScore) { bestScore = score; headerRowIdx = r; }
+            }
+
+            const headers = matrix[headerRowIdx].map((h, idx) => {
+              const clean = String(h || '').replace(/\s+/g, ' ').trim();
+              return clean || `COL_${idx}`;
+            });
+
+            // Carry forward merged-cell-like group labels in leading columns if blank
+            let carryGroup = '';
+            const rows = [];
+            for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+              const rawRow = matrix[r];
+              if (!rawRow || rawRow.every(v => String(v ?? '').trim() === '')) continue;
+              const obj = {};
+              let hasAny = false;
+              for (let c = 0; c < headers.length; c++) {
+                let val = rawRow[c];
+                const hLower = headers[c].toLowerCase();
+                if (c === 0 && (hLower.includes('分組') || hLower.includes('群組') || hLower.includes('類別') || hLower.includes('模型'))) {
+                  if (String(val ?? '').trim() !== '') carryGroup = String(val).trim();
+                  else if (carryGroup) val = carryGroup;
+                }
+                obj[headers[c]] = val;
+                if (String(val ?? '').trim() !== '') hasAny = true;
+              }
+              if (hasAny) rows.push(obj);
+            }
+            if (rows.length > bestRows.length) bestRows = rows;
+          }
+          cb(bestRows);
         } catch (err) {
           showToast('檔案讀取失敗：' + err.message, true);
         }
@@ -917,7 +962,7 @@
         const unitMap = {};
 
         rows.forEach(r => {
-          const rawCode = String(r['藥品5碼'] ?? r['藥碼'] ?? r['code'] ?? '').trim().toUpperCase();
+          const rawCode = String(r['藥品5碼'] ?? r['藥碼'] ?? r['藥品代號'] ?? r['code'] ?? '').trim().toUpperCase();
           if (!rawCode) return;
           rawCodes.add(rawCode);
           const code = resolveMergeCode(rawCode);
@@ -979,12 +1024,12 @@
         const aggMap = {};
 
         rows.forEach(r => {
-          const rawCode = String(r['藥碼'] ?? r['藥品5碼'] ?? r['code'] ?? '').trim().toUpperCase();
+          const rawCode = String(r['藥碼'] ?? r['藥品5碼'] ?? r['藥品代號'] ?? r['code'] ?? '').trim().toUpperCase();
           if (!rawCode) return;
           fileCodes.add(rawCode);
           const code = resolveMergeCode(rawCode);
           if (!aggMap[code]) aggMap[code] = { name: '', stockBase: 0, initialStock: 0, safety: 0, hasSafety: false };
-          const nm = String(r['藥名'] ?? r['name'] ?? '').trim();
+          const nm = String(r['藥名'] ?? r['藥品名稱'] ?? r['name'] ?? '').trim();
           if (nm) aggMap[code].name = nm;
           aggMap[code].stockBase += Number(r['基準量'] ?? r['藥品基準量'] ?? 0) || 0;
           aggMap[code].initialStock += Number(r['庫存量'] ?? r['今日初始值'] ?? 0) || 0;
@@ -1025,45 +1070,150 @@
       return 'SMA3';
     }
 
+    function pickFieldByKeywords(row, keywords) {
+      const keys = Object.keys(row);
+      for (const kw of keywords) {
+        const hit = keys.find(k => k.toLowerCase().includes(kw.toLowerCase()));
+        if (hit !== undefined && String(row[hit] ?? '').trim() !== '') return row[hit];
+      }
+      return '';
+    }
+
     function handleImportModelFile(e) {
       const file = e.target.files[0];
       if (!file) return;
       readSheetRows(file, rows => {
         const map = {};
         rows.forEach(r => {
-          const rawCode = String(r['藥碼'] ?? r['藥品5碼'] ?? r['code'] ?? '').trim().toUpperCase();
-          if (!rawCode) return;
-          const code = resolveMergeCode(rawCode);
+          const rawCode = String(
+            pickFieldByKeywords(r, ['藥碼', '藥品5碼', '藥品代號', '品項代號', 'code'])
+          ).trim().toUpperCase();
+          const codeMatch = rawCode.match(/[A-Z0-9]{3,10}/);
+          const cleanRawCode = codeMatch ? codeMatch[0] : '';
+          if (!cleanRawCode) return;
+          const code = resolveMergeCode(cleanRawCode);
+
+          const rawModel = pickFieldByKeywords(r, [
+            '最佳預測方式', '最佳模型', '新最佳模型', '模型分組', '分組', '預測方式', '模型', 'model'
+          ]);
+          const rawSigma = pickFieldByKeywords(r, [
+            'RMSE', '最佳RMSE', 'sigma', '殘差標準差', '標準差'
+          ]);
+          const rawName = pickFieldByKeywords(r, ['藥名', '藥品名稱', 'name']);
+
           map[code] = {
-            model: normalizeModelKey(r['最佳預測方式'] ?? r['最佳模型'] ?? r['新最佳模型'] ?? r['model']),
-            sigma: Number(r['RMSE'] ?? r['最佳RMSE'] ?? r['sigma'] ?? r['殘差標準差'] ?? NaN)
+            model: normalizeModelKey(rawModel),
+            sigma: Number(rawSigma),
+            name: String(rawName || '').trim()
           };
         });
+
         let matched = 0;
+        let added = 0;
+        const existingCodes = new Set(CORE_DRUGS.map(d => d.code.toUpperCase()));
+
         CORE_DRUGS.forEach(d => {
           const m = map[d.code.toUpperCase()];
           if (!m) return;
           matched++;
           d.model = m.model;
+          if (m.name && d.name === d.code) d.name = m.name;
           if (isFinite(m.sigma) && m.sigma > 0) d.sigma = Math.round(m.sigma);
         });
+
+        // Also record any drug codes present in the imported table that were not yet in CORE_DRUGS
+        Object.keys(map).forEach(code => {
+          if (existingCodes.has(code)) return;
+          const m = map[code];
+          CORE_DRUGS.push({
+            code,
+            name: m.name || code,
+            unit: 'UNIT',
+            model: m.model,
+            y1: 0, y2: 0, y3: 0,
+            initialStock: 0,
+            stockBase: 0,
+            safetyOverride: null,
+            sigma: (isFinite(m.sigma) && m.sigma > 0) ? Math.round(m.sigma) : 50,
+            tempCoef: 0, rangeCoef: 0, humCoef: 0,
+            history: []
+          });
+          added++;
+        });
+
+        const totalApplied = matched + added;
         IMPORT_META.model = {
           fileName: file.name,
           time: new Date().toLocaleString('zh-TW', { hour12: false }),
-          detail: `成功套用更新 ${matched} 項藥品模型`
+          detail: `匹配更新 ${matched} 項${added ? `、新增 ${added} 項` : ''}（共辨識 ${Object.keys(map).length} 筆）`
         };
         saveAllState();
         renderMeta();
         updateScenario();
-        showToast(`模型分組更新完成！共套用 ${matched} 項`);
+        if (totalApplied === 0) {
+          showToast('未能辨識藥碼欄位，請確認檔案含「藥碼」與「最佳預測方式 / 分組」欄位', true);
+        } else {
+          showToast(`模型分組更新完成！匹配 ${matched} 項${added ? `、新增 ${added} 項` : ''}`);
+        }
       });
       e.target.value = '';
     }
 
-    function calcRMSE(actuals, preds) {
-      if (!actuals.length) return 9999;
-      const mse = actuals.reduce((s, a, i) => s + Math.pow(a - preds[i], 2), 0) / actuals.length;
-      return Math.sqrt(mse);
+    /**
+     * 將上傳的模型分組 Excel（如 88項藥品_依最佳預測方式重新分組總表_3.xlsx）
+     * 自動辨識、清理並匯出為儀表板標準可上傳格式 CSV。
+     */
+    function handleConvertAndExportModelFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      readSheetRows(file, rows => {
+        const exportRows = [];
+        const seen = new Set();
+
+        rows.forEach(r => {
+          const rawCode = String(
+            pickFieldByKeywords(r, ['藥碼', '藥品5碼', '藥品代號', '品項代號', 'code'])
+          ).trim().toUpperCase();
+          const codeMatch = rawCode.match(/[A-Z0-9]{3,10}/);
+          const cleanRawCode = codeMatch ? codeMatch[0] : '';
+          if (!cleanRawCode) return;
+
+          const code = resolveMergeCode(cleanRawCode);
+          if (seen.has(code)) return;
+          seen.add(code);
+
+          const rawModel = pickFieldByKeywords(r, [
+            '最佳預測方式', '最佳模型', '新最佳模型', '模型分組', '分組', '預測方式', '模型', 'model'
+          ]);
+          const rawSigma = pickFieldByKeywords(r, [
+            'RMSE', '最佳RMSE', 'sigma', '殘差標準差', '標準差'
+          ]);
+          const rawName = pickFieldByKeywords(r, ['藥名', '藥品名稱', 'name']);
+
+          const modelKey = normalizeModelKey(rawModel);
+          const sigmaNum = Number(rawSigma);
+
+          exportRows.push({
+            '藥碼': code,
+            '藥名': String(rawName || code).trim(),
+            '最佳預測方式': modelKey,
+            '模型說明': MODEL_GROUP_LABELS[modelKey] || modelKey,
+            'RMSE': (isFinite(sigmaNum) && sigmaNum > 0) ? Math.round(sigmaNum) : ''
+          });
+        });
+
+        if (!exportRows.length) {
+          showToast('未能從檔案辨識出任何藥碼，請確認欄位名稱', true);
+          return;
+        }
+
+        const ws = XLSX.utils.json_to_sheet(exportRows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '標準模型分組');
+        XLSX.writeFile(wb, `標準格式_最佳預測模型分組_${new Date().toISOString().slice(0, 10)}.csv`);
+        showToast(`已成功轉檔並匯出 ${exportRows.length} 筆標準 CSV 格式！`);
+      });
+      e.target.value = '';
     }
 
     function runAutoRetrainInBrowser() {
