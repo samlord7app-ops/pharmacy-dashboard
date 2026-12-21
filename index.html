@@ -272,17 +272,31 @@
       </section>
 
       <!-- Analysis Action Bar -->
-      <section class="bg-white rounded-2xl border border-teal-200 shadow-sm p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <button onclick="runManualAnalysis()" id="btnRunAnalysis" class="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-black shadow-sm transition flex items-center gap-2">
-            <span>▶ 開始分析</span>
-          </button>
-          <span id="analysisStatusBadge" class="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-800">
-            狀態：尚未執行分析（上傳檔案或調整條件後請點「開始分析」）
-          </span>
+      <section class="bg-white rounded-2xl border border-teal-200 shadow-sm p-4 flex flex-col gap-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <button onclick="runManualAnalysis()" id="btnRunAnalysis" class="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-black shadow-sm transition flex items-center gap-2">
+              <span>▶ 開始分析</span>
+            </button>
+            <span id="analysisStatusBadge" class="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-800">
+              狀態：尚未執行分析（上傳檔案或調整條件後請點「開始分析」）
+            </span>
+          </div>
+          <div class="text-[11px] text-slate-500">
+            ※ 系統已自動排除「<b>藥品基準量為 0</b>」之品項（<span id="excludedZeroCount" class="font-bold text-slate-700 tabular-nums">0</span> 項）
+          </div>
         </div>
-        <div class="text-[11px] text-slate-500">
-          ※ 系統已自動排除「<b>藥品基準量為 0</b>」之品項（<span id="excludedZeroCount" class="font-bold text-slate-700 tabular-nums">0</span> 項）
+        <!-- 預測目標週次與天氣撈取區間摘要列 -->
+        <div class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs">
+          <span class="inline-flex items-center rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-1 font-bold text-indigo-800">
+            📅 預估目標週次：<span id="targetWeekLabel" class="ml-1 tabular-nums">計算中...</span>
+          </span>
+          <span class="inline-flex items-center rounded-lg bg-sky-50 border border-sky-200 px-3 py-1 font-semibold text-sky-800">
+            🌤️ 預報撈取區間：<span id="summaryForecastRange" class="ml-1 tabular-nums">尚未抓取（手動模擬中）</span>
+          </span>
+          <span class="inline-flex items-center rounded-lg bg-slate-100 border border-slate-200 px-3 py-1 font-semibold text-slate-700">
+            📊 上週觀測區間：<span id="summaryObsRange" class="ml-1 tabular-nums">尚未抓取觀測資料</span>
+          </span>
         </div>
       </section>
 
@@ -496,17 +510,44 @@
     let lastRetrainRows = [];
     let lastWeatherTimeRange = '尚未抓取（手動模擬中）';
     let lastObsTimeRange = '尚未抓取觀測資料';
+    let targetWeekText = '';
     let hasRunAnalysis = false;
     let lastAnalyzedAt = null;
     let cachedAnalysisRows = [];
 
-    function showToast(msg, isErr = false) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.className = `fixed bottom-6 right-6 z-50 max-w-md rounded-xl px-5 py-3.5 text-sm font-medium text-white shadow-xl border transition-all ${isErr ? 'bg-rose-700 border-rose-500' : 'bg-slate-900 border-slate-700'}`;
-      el.classList.remove('hidden');
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 4200);
+    // 計算並格式化預估目標週次（優先採用預報區間起始日，否則以下週一至週日為基準）
+    function getISOWeekString(d) {
+      const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const dayNum = date.getUTCDay() || 7;
+      date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+      const weekNo = Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+      return `${date.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+    }
+
+    function fmtDate(d) {
+      return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function updateForecastContextDisplay(customStartDate = null) {
+      let baseDate = customStartDate ? new Date(customStartDate) : new Date();
+      if (isNaN(baseDate.getTime())) baseDate = new Date();
+      if (!customStartDate) {
+        // 預設預估「下週一 ～ 下週日」
+        const day = baseDate.getDay();
+        const diffToNextMon = day === 0 ? 1 : (8 - day);
+        baseDate.setDate(baseDate.getDate() + diffToNextMon);
+      }
+      const endDate = new Date(baseDate);
+      endDate.setDate(baseDate.getDate() + 6);
+      targetWeekText = `${getISOWeekString(baseDate)}（${fmtDate(baseDate)} ～ ${fmtDate(endDate)}）`;
+
+      const elTarget = document.getElementById('targetWeekLabel');
+      const elForecast = document.getElementById('summaryForecastRange');
+      const elObs = document.getElementById('summaryObsRange');
+      if (elTarget) elTarget.textContent = targetWeekText;
+      if (elForecast) elForecast.textContent = lastWeatherTimeRange;
+      if (elObs) elObs.textContent = lastObsTimeRange;
     }
 
     function switchTab(tab) {
@@ -570,6 +611,7 @@
         const tEnd = elems.find(e => e.elementName === 'T' || e.description === 'T')?.time?.slice(-1)?.[0]?.endTime || '';
         lastWeatherTimeRange = (tStart && tEnd) ? `${tStart.replace('T', ' ').slice(0, 16)} ～ ${tEnd.replace('T', ' ').slice(0, 16)}` : `抓取時間 ${new Date().toLocaleString('zh-TW', { hour12: false })}`;
         document.getElementById('weatherTimeRangeBadge').textContent = `預報時間區間：${lastWeatherTimeRange}`;
+        updateForecastContextDisplay(tStart ? tStart.slice(0, 10) : null);
         if (isFinite(tAvg)) document.getElementById('inputTemp').value = Math.min(32, Math.max(10, tAvg));
         if (isFinite(tMax) && isFinite(tMin)) document.getElementById('inputRange').value = Math.min(16, Math.max(3, Math.round((tMax - tMin) * 10) / 10));
         if (isFinite(rh)) document.getElementById('inputHum').value = Math.min(95, Math.max(45, Math.round(rh)));
@@ -592,6 +634,7 @@
         const obsTime = (st?.ObsTime?.DateTime || new Date().toLocaleString('zh-TW', { hour12: false })).replace('T', ' ').slice(0, 19);
         lastObsTimeRange = `即時觀測時間：${obsTime}`;
         document.getElementById('obsStatusBadge').textContent = `上週實績：${lastObsTimeRange}`;
+        updateForecastContextDisplay();
         appendWeatherHistory(`CWA_即時觀測_467490 (${obsTime})`, getCurrentWeatherState());
         saveAllState(); renderMeta(); updateScenario();
         showToast('已抓取臺中測站 (467490) 即時觀測並留存時間紀錄');
@@ -613,6 +656,7 @@
         lastObsTimeRange = `歷史統計區間：${timeDesc}`;
         appendWeatherHistory(`CWA_上週歷史統計 (${timeDesc})`, getCurrentWeatherState());
         document.getElementById('obsStatusBadge').textContent = `上週實績：${lastObsTimeRange}`;
+        updateForecastContextDisplay();
         saveAllState(); renderMeta(); updateScenario();
         showToast(`已抓取並留存歷史統計（${timeDesc}）`);
       } catch (e) { showToast('抓取歷史統計失敗：' + e.message, true); }
@@ -918,8 +962,21 @@
         return;
       }
       container.innerHTML =
-        renderSection('🚨 缺藥預警：所需藥量 > 基準量 + 安全量（依缺口由大到小排序）', 'border-rose-200', 'bg-rose-50 text-rose-700 border-rose-200', '缺藥預警', shortage) +
-        renderSection('✅ 庫存安全無虞', 'border-emerald-200', 'bg-emerald-50 text-emerald-700 border-emerald-200', '安全無虞', safe);
+        renderSection(`🚨 缺藥預警（目標週次：${targetWeekText}）：所需藥量 > 基準量 + 安全量`, 'border-rose-200', 'bg-rose-50 text-rose-700 border-rose-200', '缺藥預警', shortage) +
+        renderSection(`✅ 庫存安全無虞（目標週次：${targetWeekText}）`, 'border-emerald-200', 'bg-emerald-50 text-emerald-700 border-emerald-200', '安全無虞', safe);
+    }
+
+    function exportShortageCSV() {
+      const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
+      if (!list.length) return showToast('目前沒有缺藥預警品項', true);
+      downloadCSV('缺藥請購清單.csv', ['預估目標週次','藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量(匯入檔)','基準+安全','缺口','預報氣象區間','上週觀測/歷史區間'],
+        list.map(r => [targetWeekText, r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.threshold, r.gap, lastWeatherTimeRange, lastObsTimeRange]));
+    }
+
+    function exportAllCSV() {
+      if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
+      downloadCSV('藥品庫存預警總表.csv', ['預估目標週次','藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量(匯入檔)','基準+安全','缺口或餘裕','狀態','預報氣象區間','上週觀測/歷史區間'],
+        cachedAnalysisRows.map(r => [targetWeekText, r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞', lastWeatherTimeRange, lastObsTimeRange]));
     }
 
     function exportShortageCSV() {
@@ -1215,6 +1272,7 @@
       renderFlagButtons();
       renderMeta();
       renderMergeRules();
+      updateForecastContextDisplay();
       updateScenario();
       renderTable();
     });
