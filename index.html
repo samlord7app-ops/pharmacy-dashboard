@@ -307,7 +307,7 @@
           <p id="kpiTotal" class="text-3xl font-black text-slate-900 mt-1 tabular-nums">0</p>
         </div>
         <div class="bg-rose-50 rounded-2xl border border-rose-200 p-4 shadow-sm">
-          <p class="text-xs font-semibold text-rose-700">缺藥預警 (所需 &gt; 基準量+安全量)</p>
+          <p class="text-xs font-semibold text-rose-700">缺藥預警 (所需 &gt; 庫存 或 所需 &gt; 基準量)</p>
           <p id="kpiShortage" class="text-3xl font-black text-rose-700 mt-1 tabular-nums">0</p>
         </div>
         <div class="bg-emerald-50 rounded-2xl border border-emerald-200 p-4 shadow-sm">
@@ -404,8 +404,8 @@
               </tr>
               <tr>
                 <td class="p-3 font-bold">預估缺口 / 餘裕</td>
-                <td class="p-3 font-mono">所需藥量 - (藥品基準量 + 安全量)（正值＝缺口，負值＝餘裕）</td>
-                <td class="p-3">若所需藥量大於基準量與安全量之總和，即觸發缺藥預警</td>
+                <td class="p-3 font-mono">max(所需 - 現在庫存, 所需 - 藥品基準量)（正值＝缺口，負值＝餘裕）</td>
+                <td class="p-3">只要所需藥量大於現在庫存量或大於藥品基準量，即觸發缺藥預警</td>
               </tr>
             </tbody>
           </table>
@@ -607,17 +607,20 @@
         const elems = data?.records?.locations?.[0]?.location?.[0]?.weatherElement || [];
         const findVal = (name, idx = 0) => parseFloat(elems.find(e => e.elementName === name || e.description === name)?.time?.[idx]?.elementValue?.[0]?.value);
         const tAvg = findVal('T'), tMax = findVal('MaxT'), tMin = findVal('MinT'), rh = findVal('RH');
-        const tStart = elems.find(e => e.elementName === 'T' || e.description === 'T')?.time?.[0]?.startTime || '';
-        const tEnd = elems.find(e => e.elementName === 'T' || e.description === 'T')?.time?.slice(-1)?.[0]?.endTime || '';
-        lastWeatherTimeRange = (tStart && tEnd) ? `${tStart.replace('T', ' ').slice(0, 16)} ～ ${tEnd.replace('T', ' ').slice(0, 16)}` : `抓取時間 ${new Date().toLocaleString('zh-TW', { hour12: false })}`;
-        document.getElementById('weatherTimeRangeBadge').textContent = `預報時間區間：${lastWeatherTimeRange}`;
+        const tElem = elems.find(e => e.elementName === 'T' || e.description === 'T');
+        const tStart = tElem?.time?.[0]?.startTime || '';
+        const tEnd = tElem?.time?.slice(-1)?.[0]?.endTime || '';
+        lastWeatherTimeRange = (tStart && tEnd)
+          ? `起訖時間：${tStart.replace('T', ' ').replace(/-/g, '/').slice(0, 16)} ～ ${tEnd.replace('T', ' ').replace(/-/g, '/').slice(0, 16)}`
+          : `抓取時間：${new Date().toLocaleString('zh-TW', { hour12: false })}`;
+        document.getElementById('weatherTimeRangeBadge').textContent = `預報資料${lastWeatherTimeRange}`;
         updateForecastContextDisplay(tStart ? tStart.slice(0, 10) : null);
         if (isFinite(tAvg)) document.getElementById('inputTemp').value = Math.min(32, Math.max(10, tAvg));
         if (isFinite(tMax) && isFinite(tMin)) document.getElementById('inputRange').value = Math.min(16, Math.max(3, Math.round((tMax - tMin) * 10) / 10));
         if (isFinite(rh)) document.getElementById('inputHum').value = Math.min(95, Math.max(45, Math.round(rh)));
         appendWeatherHistory(`CWA_7日預報_臺中 (${lastWeatherTimeRange})`, getCurrentWeatherState());
         saveAllState(); renderMeta(); updateScenario();
-        showToast('已抓取氣象署臺中 7 日預報並顯示資料時間區間');
+        showToast(`已抓取臺中 7 日預報（${lastWeatherTimeRange}）`);
       } catch (e) { showToast('抓取 7 日預報失敗：' + e.message, true); }
     }
 
@@ -631,13 +634,13 @@
         if (isFinite(parseFloat(w.RelativeHumidity))) document.getElementById('lagHum').value = Math.round(parseFloat(w.RelativeHumidity));
         if (isFinite(parseFloat(w.AirPressure))) document.getElementById('lagPres').value = parseFloat(w.AirPressure);
         if (isFinite(parseFloat(w.Now?.Precipitation))) document.getElementById('lagRain').value = parseFloat(w.Now.Precipitation);
-        const obsTime = (st?.ObsTime?.DateTime || new Date().toLocaleString('zh-TW', { hour12: false })).replace('T', ' ').slice(0, 19);
-        lastObsTimeRange = `即時觀測時間：${obsTime}`;
+        const obsTime = (st?.ObsTime?.DateTime || new Date().toLocaleString('zh-TW', { hour12: false })).replace('T', ' ').replace(/-/g, '/').slice(0, 16);
+        lastObsTimeRange = `起訖時間：${obsTime} ～ ${obsTime}（即時觀測）`;
         document.getElementById('obsStatusBadge').textContent = `上週實績：${lastObsTimeRange}`;
         updateForecastContextDisplay();
-        appendWeatherHistory(`CWA_即時觀測_467490 (${obsTime})`, getCurrentWeatherState());
+        appendWeatherHistory(`CWA_即時觀測_467490 (${lastObsTimeRange})`, getCurrentWeatherState());
         saveAllState(); renderMeta(); updateScenario();
-        showToast('已抓取臺中測站 (467490) 即時觀測並留存時間紀錄');
+        showToast(`已抓取臺中測站 (467490) 即時觀測（${obsTime}）`);
       } catch (e) { showToast('抓取即時觀測失敗：' + e.message, true); }
     }
 
@@ -651,9 +654,9 @@
         const dailyList = loc?.stationObsTimes?.stationObsTime || [];
         let timeDesc = 'C-B0024-001 歷史統計';
         if (dailyList.length > 0 && dailyList[0]?.Date && dailyList[dailyList.length - 1]?.Date) {
-          timeDesc = `${dailyList[0].Date} ～ ${dailyList[dailyList.length - 1].Date}`;
+          timeDesc = `起訖時間：${String(dailyList[0].Date).replace(/-/g, '/')} ～ ${String(dailyList[dailyList.length - 1].Date).replace(/-/g, '/')}`;
         }
-        lastObsTimeRange = `歷史統計區間：${timeDesc}`;
+        lastObsTimeRange = timeDesc;
         appendWeatherHistory(`CWA_上週歷史統計 (${timeDesc})`, getCurrentWeatherState());
         document.getElementById('obsStatusBadge').textContent = `上週實績：${lastObsTimeRange}`;
         updateForecastContextDisplay();
@@ -870,8 +873,16 @@
         // 安全量：來自「藥品基準量檔案」內匯入的安全存量（不可與 Z×σ 混用）
         const safetyAmount = Math.max(0, Math.round(Number(d.safetyAmount ?? d.safetyOverride ?? 0)));
         const threshold = base + safetyAmount;
-        const gap = required - threshold;
-        rows.push({ ...d, pred, safety, safetyAmount, required, initStock, remaining, threshold, gap, base, status: gap > 0 ? 'shortage' : 'safe' });
+        // 缺藥警示定義：所需藥量 > 現在庫存量 或 所需藥量 > 基準量
+        const gapVsStock = required - initStock;
+        const gapVsBase = required - base;
+        const gap = Math.max(gapVsStock, gapVsBase);
+        const isShortage = (required > initStock) || (required > base);
+        let shortageReason = '';
+        if (required > initStock && required > base) shortageReason = '低於庫存且低於基準';
+        else if (required > initStock) shortageReason = '所需 > 庫存';
+        else if (required > base) shortageReason = '所需 > 基準';
+        rows.push({ ...d, pred, safety, safetyAmount, required, initStock, remaining, threshold, gap, gapVsStock, gapVsBase, base, shortageReason, status: isShortage ? 'shortage' : 'safe' });
       });
 
       document.getElementById('excludedZeroCount').textContent = String(excludedCount);
@@ -921,20 +932,15 @@
                     <th class="p-3 text-right">預估下週剩餘量</th>
                     <th class="p-3 text-right">藥品基準量</th>
                     <th class="p-3 text-right">安全量 (匯入檔)<div class="text-[10px] font-normal text-slate-400">基準+安全門檻</div></th>
-                    <th class="p-3 text-right">預估缺口 / 餘裕<div class="text-[10px] font-normal text-slate-400">所需 - (基準+安全)</div></th>
+                    <th class="p-3 text-right">預估缺口 / 餘裕<div class="text-[10px] font-normal text-slate-400">所需 vs 庫存/基準</div></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   ${list.map(r => `
                     <tr class="hover:bg-slate-50">
-                      <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeCls}">${badgeText}</span></td>
                       <td class="p-3">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          <span class="font-black text-slate-900">${r.code}</span>
-                          <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${MODEL_BADGE_CLASSES[r.model] || MODEL_BADGE_CLASSES.Hybrid}">${MODEL_GROUP_LABELS[r.model] || r.model}</span>
-                          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">${r.unit || 'UNIT'}</span>
-                        </div>
-                        <div class="text-[11px] text-slate-500 mt-0.5">${r.name || ''}</div>
+                        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeCls}">${badgeText}</span>
+                        ${r.shortageReason ? `<div class="text-[10px] text-rose-600 font-semibold mt-1">${r.shortageReason}</div>` : ''}
                       </td>
                       <td class="p-3 text-right font-bold tabular-nums">${r.pred.toLocaleString()}</td>
                       <td class="p-3 text-right font-bold text-teal-700 tabular-nums">+${r.safety.toLocaleString()}</td>
@@ -962,40 +968,21 @@
         return;
       }
       container.innerHTML =
-        renderSection(`🚨 缺藥預警（目標週次：${targetWeekText}）：所需藥量 > 基準量 + 安全量`, 'border-rose-200', 'bg-rose-50 text-rose-700 border-rose-200', '缺藥預警', shortage) +
+        renderSection(`🚨 缺藥預警（目標週次：${targetWeekText}）：所需藥量 > 現在庫存量 或 所需藥量 > 基準量`, 'border-rose-200', 'bg-rose-50 text-rose-700 border-rose-200', '缺藥預警', shortage) +
         renderSection(`✅ 庫存安全無虞（目標週次：${targetWeekText}）`, 'border-emerald-200', 'bg-emerald-50 text-emerald-700 border-emerald-200', '安全無虞', safe);
     }
 
     function exportShortageCSV() {
       const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
       if (!list.length) return showToast('目前沒有缺藥預警品項', true);
-      downloadCSV('缺藥請購清單.csv', ['預估目標週次','藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量(匯入檔)','基準+安全','缺口','預報氣象區間','上週觀測/歷史區間'],
-        list.map(r => [targetWeekText, r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.threshold, r.gap, lastWeatherTimeRange, lastObsTimeRange]));
+      downloadCSV('缺藥請購清單.csv', ['預估目標週次','藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','現在庫存量','預估剩餘量','藥品基準量','安全量(匯入檔)','觸發原因','缺口(取大值)','預報資料起訖時間','上週觀測/歷史起訖時間'],
+        list.map(r => [targetWeekText, r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.shortageReason, r.gap, lastWeatherTimeRange, lastObsTimeRange]));
     }
 
     function exportAllCSV() {
       if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
-      downloadCSV('藥品庫存預警總表.csv', ['預估目標週次','藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量(匯入檔)','基準+安全','缺口或餘裕','狀態','預報氣象區間','上週觀測/歷史區間'],
-        cachedAnalysisRows.map(r => [targetWeekText, r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞', lastWeatherTimeRange, lastObsTimeRange]));
-    }
-
-    function exportShortageCSV() {
-      const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
-      if (!list.length) return showToast('目前沒有缺藥預警品項', true);
-      downloadCSV('缺藥請購清單.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量(匯入檔)','基準+安全','缺口','預報氣象區間','上週觀測/歷史區間'],
-        list.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.threshold, r.gap, lastWeatherTimeRange, lastObsTimeRange]));
-    }
-
-    function exportAllCSV() {
-      if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
-      downloadCSV('藥品庫存預警總表.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量(匯入檔)','基準+安全','缺口或餘裕','狀態','預報氣象區間','上週觀測/歷史區間'],
-        cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞', lastWeatherTimeRange, lastObsTimeRange]));
-    }
-
-    function exportAllCSV() {
-      if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
-      downloadCSV('藥品庫存預警總表.csv', ['藥碼','藥名','最佳預測模型','預估下週用量','安全庫存','所需藥量','今日初始值','預估剩餘量','藥品基準量','安全量','基準+安全','缺口或餘裕','狀態','預報氣象區間','上週觀測/歷史區間'],
-        cachedAnalysisRows.map(r => [r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safety, r.threshold, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞', lastWeatherTimeRange, lastObsTimeRange]));
+      downloadCSV('藥品庫存預警總表.csv', ['預估目標週次','藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','現在庫存量','預估剩餘量','藥品基準量','安全量(匯入檔)','缺口或餘裕','狀態','觸發原因','預報資料起訖時間','上週觀測/歷史起訖時間'],
+        cachedAnalysisRows.map(r => [targetWeekText, r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, r.gap, r.status === 'shortage' ? '缺藥預警' : '安全無虞', r.shortageReason || '—', lastWeatherTimeRange, lastObsTimeRange]));
     }
 
     function readWorkbookRows(file) {
