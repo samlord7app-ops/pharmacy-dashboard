@@ -1143,36 +1143,65 @@
         const cCode = findCol(header, codeKeywords);
         const cName = findCol(header, ['藥名','品名','商品名','代表商品名','藥品名稱','name']);
         const cQty = findCol(header, ['消耗量','數量','用量','qty','usage']);
+        const cDate = findCol(header, ['日期','週起始日','週次代碼','開立日期','date','week']);
         if (cCode < 0) return showToast('找不到藥碼欄位（支援：藥品5碼、藥碼、藥品、代碼）', true);
 
         const mergeMap = {};
         normalizeMergeRules(MERGE_RULES).forEach(r => { mergeMap[r.from] = r; });
 
+        // 判斷是否為「每日明細」：若檔案本身不是週次彙總（欄名不含「週」且日期非每週一），則換算為每週消耗量 (× 7)
+        const headerJoined = header.map(h => String(h || '')).join(' ');
+        const isWeeklyTable = headerJoined.includes('週次') || headerJoined.includes('週起始');
+
         const grouped = {};
+        const distinctDates = new Set();
         rows.slice(hIdx + 1).forEach(r => {
           let code = String(r[cCode] || '').trim().toUpperCase();
           if (!code) return;
           let qty = cQty >= 0 ? (Number(r[cQty]) || 0) : 0;
           if (mergeMap[code]) { qty *= mergeMap[code].ratio; code = mergeMap[code].to; }
+          const dVal = cDate >= 0 ? String(r[cDate] || '').trim() : '';
+          if (dVal) distinctDates.add(dVal);
           if (!grouped[code]) grouped[code] = { code, name: cName >= 0 ? String(r[cName] || '') : '', total: 0, cnt: 0 };
           grouped[code].total += qty;
           grouped[code].cnt += 1;
         });
 
+        // 計算總涵蓋週數：若為每日資料且有超過 1 個不重複日期，用 (不重複天數 / 7) 換算每週平均
+        const totalWeeks = isWeeklyTable
+          ? null
+          : (distinctDates.size >= 7 ? distinctDates.size / 7 : null);
+
         Object.values(grouped).forEach(g => {
-          const avg = Math.round(g.total / Math.max(1, g.cnt));
+          let weeklyAvg = 0;
+          if (totalWeeks && totalWeeks > 0) {
+            weeklyAvg = Math.round(g.total / totalWeeks);
+          } else if (isWeeklyTable) {
+            weeklyAvg = Math.round(g.total / Math.max(1, g.cnt));
+          } else {
+            // 無日期欄或少於 7 天：視為每日平均再 × 7 換算為週消耗量
+            weeklyAvg = Math.round((g.total / Math.max(1, g.cnt)) * 7);
+          }
           const existing = CORE_DRUGS.find(d => d.code === g.code);
           if (existing) {
             if (g.name) existing.name = g.name;
-            existing.y1 = avg; existing.y2 = avg; existing.y3 = avg;
+            existing.y1 = weeklyAvg; existing.y2 = weeklyAvg; existing.y3 = weeklyAvg;
+            existing.history = [weeklyAvg, weeklyAvg, weeklyAvg, weeklyAvg];
           } else {
-            CORE_DRUGS.push({ code: g.code, name: g.name, unit: 'UNIT', model: 'Hybrid', y1: avg, y2: avg, y3: avg, initialStock: 0, stockBase: 0, safetyOverride: null, sigma: Math.round(avg * 0.15), tempCoef: 0, rangeCoef: 0, humCoef: 0, history: [avg, avg, avg] });
+            CORE_DRUGS.push({
+              code: g.code, name: g.name, unit: 'UNIT', model: 'Hybrid',
+              y1: weeklyAvg, y2: weeklyAvg, y3: weeklyAvg,
+              initialStock: 0, stockBase: 0, safetyAmount: 0, safetyOverride: null,
+              sigma: Math.round(weeklyAvg * 0.15), tempCoef: 0, rangeCoef: 0, humCoef: 0,
+              history: [weeklyAvg, weeklyAvg, weeklyAvg, weeklyAvg]
+            });
           }
         });
 
-        IMPORT_META.daily = `${file.name}（共歸戶 ${Object.keys(grouped).length} 項｜${new Date().toLocaleString('zh-TW', { hour12: false })}）`;
-        saveAllState(); renderMeta(); markAnalysisDirty('已匯入每日消耗量');
-        showToast(`已匯入消耗量：${Object.keys(grouped).length} 項藥品`);
+        const unitHint = isWeeklyTable ? '週資料' : '每日明細已自動換算為週消耗量';
+        IMPORT_META.daily = `${file.name}（${unitHint}，共歸戶 ${Object.keys(grouped).length} 項｜${new Date().toLocaleString('zh-TW', { hour12: false })}）`;
+        saveAllState(); renderMeta(); markAnalysisDirty('已匯入每日消耗量（已換算為週用量）');
+        showToast(`已匯入消耗量：${Object.keys(grouped).length} 項藥品（${unitHint}）`);
       } catch (e) { showToast('匯入消耗量失敗：' + e.message, true); }
       finally { ev.target.value = ''; }
     }
