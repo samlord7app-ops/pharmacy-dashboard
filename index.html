@@ -403,9 +403,9 @@
                 <td class="p-3">若下週不再補貨，週末預期會剩下的實際庫存</td>
               </tr>
               <tr>
-                <td class="p-3 font-bold">預估缺口 / 餘裕</td>
-                <td class="p-3 font-mono">所需藥量 - (匯入檔的安全量 / 2)（正值＝缺口，負值＝餘裕）</td>
-                <td class="p-3">只要預估下週所需藥量大於匯入檔安全量的一半，即觸發缺藥預警</td>
+                <td class="p-3 font-bold">建議叫貨量</td>
+                <td class="p-3 font-mono">缺藥預警時：預估下週所需藥量 × 2（無缺藥警示則不顯示）</td>
+                <td class="p-3">只要預估下週所需藥量大於匯入檔安全量的一半，即觸發缺藥預警並建議叫貨量為所需藥量之 2 倍</td>
               </tr>
             </tbody>
           </table>
@@ -976,8 +976,9 @@
         // 缺藥警示定義：預估下週所需藥量 > 匯入檔的安全量 / 2
         const gap = Math.round(required - threshold);
         const isShortage = required > threshold;
+        const suggestedOrder = isShortage ? Math.round(required * 2) : null;
         const shortageReason = isShortage ? '所需 > 安全量/2' : '';
-        rows.push({ ...d, pred, safety, safetyAmount, required, initStock, remaining, threshold, gap, base, shortageReason, status: isShortage ? 'shortage' : 'safe' });
+        rows.push({ ...d, pred, safety, safetyAmount, required, initStock, remaining, threshold, gap, suggestedOrder, base, shortageReason, status: isShortage ? 'shortage' : 'safe' });
       });
 
       document.getElementById('excludedZeroCount').textContent = String(excludedCount);
@@ -1027,7 +1028,7 @@
                     <th class="p-3 text-right">預估下週剩餘量</th>
                     <th class="p-3 text-right">藥品基準量</th>
                     <th class="p-3 text-right">安全量 (匯入檔)<div class="text-[10px] font-normal text-slate-400">門檻 = 安全量/2</div></th>
-                    <th class="p-3 text-right">預估缺口 / 餘裕<div class="text-[10px] font-normal text-slate-400">所需 - (安全量/2)</div></th>
+                    <th class="p-3 text-right">建議叫貨量<div class="text-[10px] font-normal text-slate-400">所需藥量 × 2</div></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -1055,7 +1056,7 @@
                         <input type="number" value="${r.safetyAmount}" onchange="updateDrugInline('${r.code}','safetyAmount',this.value)" class="w-20 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold tabular-nums" />
                         <div class="text-[10px] text-slate-400 mt-0.5">門檻 ${Math.round(r.threshold).toLocaleString()}</div>
                       </td>
-                      <td class="p-3 text-right font-black tabular-nums ${r.gap > 0 ? 'text-rose-700' : 'text-emerald-700'}">${r.gap > 0 ? '缺口 +' + r.gap.toLocaleString() : '餘裕 ' + Math.abs(r.gap).toLocaleString()}</td>
+                      <td class="p-3 text-right font-black tabular-nums ${r.status === 'shortage' ? 'text-rose-700' : 'text-slate-300'}">${r.status === 'shortage' ? r.suggestedOrder.toLocaleString() : '—'}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -1078,8 +1079,14 @@
     function exportShortageCSV() {
       const list = cachedAnalysisRows.filter(r => r.status === 'shortage');
       if (!list.length) return showToast('目前沒有缺藥預警品項', true);
-      downloadCSV('缺藥請購清單.csv', ['預估目標週次','藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','現在庫存量','預估剩餘量','藥品基準量','安全量(匯入檔)','預警門檻(安全量/2)','觸發原因','缺口(所需-安全量/2)','預報資料起訖時間','上週觀測/歷史起訖時間'],
-        list.map(r => [targetWeekText, r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, Math.round(r.threshold), r.shortageReason, r.gap, lastWeatherTimeRange, lastObsTimeRange]));
+      downloadCSV('缺藥請購清單.csv', ['預估目標週次','藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','現在庫存量','預估剩餘量','藥品基準量','安全量(匯入檔)','預警門檻(安全量/2)','觸發原因','建議叫貨量(所需×2)','預報資料起訖時間','上週觀測/歷史起訖時間'],
+        list.map(r => [targetWeekText, r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, Math.round(r.threshold), r.shortageReason, r.suggestedOrder ?? '', lastWeatherTimeRange, lastObsTimeRange]));
+    }
+
+    function exportAllCSV() {
+      if (!cachedAnalysisRows.length) return showToast('目前沒有可匯出的資料', true);
+      downloadCSV('藥品庫存預警總表.csv', ['預估目標週次','藥碼','藥名','最佳預測模型','預估下週用量','安全庫存(Z×σ)','所需藥量','現在庫存量','預估剩餘量','藥品基準量','安全量(匯入檔)','預警門檻(安全量/2)','建議叫貨量(所需×2)','狀態','觸發原因','預報資料起訖時間','上週觀測/歷史起訖時間'],
+        cachedAnalysisRows.map(r => [targetWeekText, r.code, r.name, r.model, r.pred, r.safety, r.required, r.initStock, r.remaining, r.base, r.safetyAmount, Math.round(r.threshold), r.status === 'shortage' ? r.suggestedOrder : '', r.status === 'shortage' ? '缺藥預警' : '安全無虞', r.shortageReason || '—', lastWeatherTimeRange, lastObsTimeRange]));
     }
 
     function exportAllCSV() {
